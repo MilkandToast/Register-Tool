@@ -4,6 +4,10 @@
   "name": "register-tool",
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  // Run the Worker close to the database (Supabase is in Ireland) instead of
+  // close to the visitor: each page makes several database calls, so this
+  // saves several long round trips per click.
+  "placement": { "mode": "smart" },
   "assets": {
     "directory": ".open-next/assets",
     "binding": "ASSETS"

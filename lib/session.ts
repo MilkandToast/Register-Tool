@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { cache } from "react";
 import { createClient } from "@/lib/supabase/server";
 import { PRIVACY_VERSION } from "@/lib/privacy";
 import type { AppRole, Profile } from "@/lib/types";
@@ -11,22 +12,36 @@ export interface Viewer {
   aal: string | null;
 }
 
+// One auth check and one round of queries per request, shared by every
+// caller in the same render. getClaims() verifies the session JWT (locally
+// when the project uses asymmetric signing keys, otherwise with one call to
+// Supabase Auth) and gives the two-step sign-in level without an extra call.
+const loadViewer = cache(async () => {
+  const supabase = await createClient();
+  const { data } = await supabase.auth.getClaims();
+  const claims = data?.claims;
+  if (!claims?.sub) redirect("/login");
+  const userId = claims.sub;
+
+  const [{ data: profile }, { data: roles }] = await Promise.all([
+    supabase.from("profiles").select("*").eq("id", userId).maybeSingle(),
+    supabase.from("user_roles").select("role").eq("user_id", userId),
+  ]);
+  return {
+    userId,
+    email: (claims.email as string | undefined) ?? "",
+    profile: (profile as Profile | null) ?? null,
+    allRoles: (roles ?? []).map((r) => r.role as AppRole),
+    aal: (claims.aal as string | undefined) ?? null,
+  };
+});
+
 // Signed-in user with profile and roles. Redirects to /login if signed out.
 // Everyone must have accepted the current privacy policy; pass
 // skipPrivacyCheck only on the page where they accept it.
 export async function getViewer(opts: { skipPrivacyCheck?: boolean } = {}): Promise<Viewer> {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) redirect("/login");
-
-  const [{ data: profile }, { data: roles }, { data: aal }] = await Promise.all([
-    supabase.from("profiles").select("*").eq("id", user.id).maybeSingle(),
-    supabase.from("user_roles").select("role").eq("user_id", user.id),
-    supabase.auth.mfa.getAuthenticatorAssuranceLevel(),
-  ]);
-
+  const base = await loadViewer();
+  const profile = base.profile;
   // after an admin set a temporary password
   if ((profile as Profile | null)?.must_change_password) redirect("/reset-password?temporary=1");
 
@@ -34,17 +49,17 @@ export async function getViewer(opts: { skipPrivacyCheck?: boolean } = {}): Prom
     redirect("/privacy/accept");
   }
 
-  const allRoles = (roles ?? []).map((r) => r.role as AppRole);
+  const allRoles = base.allRoles;
   // Staff powers need an active account (the database enforces the same).
   // A pending or deactivated staff member is treated as a plain user, and
   // the student page explains the account status.
   const active = (profile as Profile | null)?.status === "active";
   return {
-    userId: user.id,
-    email: user.email ?? "",
-    profile: (profile as Profile | null) ?? null,
+    userId: base.userId,
+    email: base.email,
+    profile,
     roles: active ? allRoles : allRoles.filter((r) => r === "student"),
-    aal: aal?.currentLevel ?? null,
+    aal: base.aal,
   };
 }
 

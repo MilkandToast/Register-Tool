@@ -26,10 +26,11 @@ export async function proxy(request: NextRequest) {
     },
   );
 
-  // Refreshes the session cookie. Do not remove.
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  // Refreshes the session cookie and verifies the JWT. Do not remove.
+  // getClaims() checks the signature locally when the project uses
+  // asymmetric JWT keys, so most page loads skip a round trip to Auth.
+  const { data } = await supabase.auth.getClaims();
+  const user = data?.claims?.sub ? data.claims : null;
 
   const path = request.nextUrl.pathname;
   const isPublic = PUBLIC_PATHS.some((p) => path === p || path.startsWith(p + "/"));

@@ -12,6 +12,7 @@ interface Settings {
   default_grace_minutes: number;
   require_approval: boolean;
   require_staff_mfa: boolean;
+  require_location: boolean;
   updated_at: string;
 }
 
@@ -67,6 +68,7 @@ export function SettingsAdmin({ isSuper }: { isSuper: boolean }) {
       p_default_grace_minutes: s.default_grace_minutes,
       p_require_approval: s.require_approval,
       p_require_staff_mfa: s.require_staff_mfa,
+      p_require_location: s.require_location,
       p_reason: reason.trim() || null,
     });
     setBusy(false);
@@ -83,11 +85,21 @@ export function SettingsAdmin({ isSuper }: { isSuper: boolean }) {
 
   return (
     <form onSubmit={save} className="card max-w-2xl space-y-5">
-      {s.office_latitude == null && (
+      {s.office_latitude == null && s.require_location && (
         <p className="alert-error">The office location is not set, so no student can sign yet. Stand in the classroom with a phone and use the button below.</p>
       )}
       <fieldset className="space-y-3" disabled={ro}>
         <legend className="text-base font-semibold">Office geofence</legend>
+        <label className="flex items-start gap-2 text-sm">
+          <input type="checkbox" className="mt-0.5 h-4 w-4" checked={s.require_location} onChange={(e) => setS({ ...s, require_location: e.target.checked })} />
+          <span>
+            Students must be inside the geofence to sign
+            <span className="block text-xs text-slate-500">
+              Leave this off so students can sign from a PC. The classroom code already proves they are in the room, and
+              their location is still recorded whenever their device shares it.
+            </span>
+          </span>
+        </label>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div>
             <label className="label" htmlFor="lat">Office latitude</label>

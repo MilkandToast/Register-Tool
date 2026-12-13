@@ -41,7 +41,7 @@ function getPosition(): Promise<Position> {
                 ? "Finding your location took too long. Move near a window and try again."
                 : "Your location is not available. Turn on location (GPS) and try again.",
         }),
-      { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 },
     );
   });
 }
@@ -65,6 +65,7 @@ export function SignRegister({ session, className, userId }: { session: Session;
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const padRef = useRef<SignaturePad | null>(null);
   const [agreed, setAgreed] = useState(false);
+  const [code, setCode] = useState("");
   const [hasInk, setHasInk] = useState(false);
   const [step, setStep] = useState<Step>("ready");
   const [error, setError] = useState("");
@@ -104,14 +105,13 @@ export function SignRegister({ session, className, userId }: { session: Session;
     setError("");
     const pad = padRef.current;
     if (!pad || pad.isEmpty()) return setError("Please sign in the box first.");
+    if (!/^\d{4}$/.test(code)) return setError("Type the 4-digit code shown in class.");
     if (!agreed) return setError("Please confirm the declaration.");
 
     setStep("locating");
+    // Location is sent when the device can share it (a PC often cannot).
+    // The server decides whether it is required.
     const pos = await getPosition();
-    if (pos.error) {
-      setStep("ready");
-      return setError(pos.error);
-    }
 
     const supabase = createClient();
     setStep("uploading");
@@ -134,6 +134,7 @@ export function SignRegister({ session, className, userId }: { session: Session;
     setStep("signing");
     const { data, error: rpcError } = await supabase.rpc("sign_attendance", {
       p_session_id: session.id,
+      p_code: code,
       p_latitude: pos.latitude,
       p_longitude: pos.longitude,
       p_accuracy_m: pos.accuracy,
@@ -145,7 +146,9 @@ export function SignRegister({ session, className, userId }: { session: Session;
     const res = data as SignResult;
     if (!res.ok) {
       setStep("ready");
-      return setError(res.message ?? "Signing was not accepted.");
+      const hint = pos.error && ["unavailable", "low_accuracy"].includes(res.code ?? "") ? ` ${pos.error}` : "";
+      if (res.code === "wrong_code") setCode("");
+      return setError((res.message ?? "Signing was not accepted.") + hint);
     }
     setResult(res);
     setStep("done");
@@ -172,6 +175,22 @@ export function SignRegister({ session, className, userId }: { session: Session;
         <p className="text-lg font-semibold">{className} · {formatDate(session.session_date)}{session.label ? ` · ${session.label}` : ""}</p>
       </div>
 
+      <div>
+        <label className="label" htmlFor="class-code">Classroom code</label>
+        <input
+          id="class-code"
+          inputMode="numeric"
+          autoComplete="off"
+          maxLength={4}
+          placeholder="0000"
+          className="input max-w-40 text-center text-2xl tracking-[0.4em]"
+          value={code}
+          onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 4))}
+          disabled={busy}
+        />
+        <p className="mt-1 text-xs text-slate-500">The 4-digit code your facilitator shows in class. It changes every 10 minutes.</p>
+      </div>
+
       <label className="flex items-start gap-3 rounded-lg bg-slate-50 p-3 text-sm">
         <input type="checkbox" className="mt-1 h-5 w-5" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} disabled={busy} />
         <span>I confirm that I am present at the TCM office for this class and that I am signing for myself.</span>
@@ -185,17 +204,17 @@ export function SignRegister({ session, className, userId }: { session: Session;
         <canvas
           ref={canvasRef}
           className="h-48 w-full touch-none rounded-lg border-2 border-dashed border-slate-300 bg-white"
-          aria-label="Signature pad. Sign with your finger or a stylus."
+          aria-label="Signature pad. Sign with your finger, a stylus or the mouse."
         />
       </div>
 
       <p className="text-xs text-slate-500">
-        When you submit, your phone will ask to share its location once. It is only used to check that you are at the office.
+        When you submit, your device may ask to share its location once. It is only used to check that you are at the office.
       </p>
 
       {error && <p className="alert-error" role="alert">{error}</p>}
 
-      <button className="btn-primary w-full text-base" onClick={submit} disabled={busy || !hasInk || !agreed}>
+      <button className="btn-primary w-full text-base" onClick={submit} disabled={busy || !hasInk || !agreed || code.length !== 4}>
         {step === "locating" ? "Checking your location..." : step === "uploading" ? "Saving signature..." : step === "signing" ? "Signing..." : "Sign register"}
       </button>
     </div>

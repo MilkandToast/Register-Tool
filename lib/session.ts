@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { PRIVACY_VERSION } from "@/lib/privacy";
 import type { AppRole, Profile } from "@/lib/types";
 
 export interface Viewer {
@@ -11,7 +12,9 @@ export interface Viewer {
 }
 
 // Signed-in user with profile and roles. Redirects to /login if signed out.
-export async function getViewer(): Promise<Viewer> {
+// Everyone must have accepted the current privacy policy; pass
+// skipPrivacyCheck only on the page where they accept it.
+export async function getViewer(opts: { skipPrivacyCheck?: boolean } = {}): Promise<Viewer> {
   const supabase = await createClient();
   const {
     data: { user },
@@ -24,11 +27,20 @@ export async function getViewer(): Promise<Viewer> {
     supabase.auth.mfa.getAuthenticatorAssuranceLevel(),
   ]);
 
+  if (!opts.skipPrivacyCheck && profile && (profile as Profile).privacy_version !== PRIVACY_VERSION) {
+    redirect("/privacy/accept");
+  }
+
+  const allRoles = (roles ?? []).map((r) => r.role as AppRole);
+  // Staff powers need an active account (the database enforces the same).
+  // A pending or deactivated staff member is treated as a plain user, and
+  // the student page explains the account status.
+  const active = (profile as Profile | null)?.status === "active";
   return {
     userId: user.id,
     email: user.email ?? "",
     profile: (profile as Profile | null) ?? null,
-    roles: (roles ?? []).map((r) => r.role as AppRole),
+    roles: active ? allRoles : allRoles.filter((r) => r === "student"),
     aal: aal?.currentLevel ?? null,
   };
 }

@@ -38,6 +38,8 @@ export function PeopleAdmin({
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [addEmail, setAddEmail] = useState("");
+  const [addRole, setAddRole] = useState<AppRole>("facilitator");
+  const [confirmDeactivate, setConfirmDeactivate] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     const [profiles, roles, memberships, access] = await Promise.all([
@@ -82,7 +84,12 @@ export function PeopleAdmin({
     e.preventDefault();
     const p = people.find((x) => x.email.toLowerCase() === addEmail.trim().toLowerCase());
     if (!p) return setError("No account with that email. Ask them to create an account first, then add them here.");
-    await run(() => supabase.rpc("set_role", { p_user_id: p.id, p_role: "facilitator", p_granted: true, p_reason: "Added as staff" }), `${p.email} is now a facilitator. Give them a class below.`);
+    await run(
+      () => supabase.rpc("set_role", { p_user_id: p.id, p_role: addRole, p_granted: true, p_reason: `Added as ${ROLE_LABEL[addRole]}` }),
+      addRole === "facilitator"
+        ? `${p.email} is now a facilitator. Give them a class below.`
+        : `${p.email} is now a ${ROLE_LABEL[addRole].toLowerCase()}. They set up two-step sign-in the next time they log in.`,
+    );
     setAddEmail("");
   }
 
@@ -107,8 +114,16 @@ export function PeopleAdmin({
         {mode === "staff" && isSuper && (
           <form onSubmit={addStaff} className="flex min-w-72 flex-1 items-end gap-2">
             <div className="flex-1">
-              <label className="label" htmlFor="add">Add staff by account email</label>
+              <label className="label" htmlFor="add">Add staff or admin by account email</label>
               <input id="add" type="email" className="input" value={addEmail} onChange={(e) => setAddEmail(e.target.value)} />
+            </div>
+            <div>
+              <label className="label" htmlFor="add-role">As</label>
+              <select id="add-role" className="input" value={addRole} onChange={(e) => setAddRole(e.target.value as AppRole)}>
+                <option value="facilitator">Facilitator</option>
+                <option value="manager">Manager (read only)</option>
+                <option value="super_admin">Super admin</option>
+              </select>
             </div>
             <button className="btn-primary">Add</button>
           </form>
@@ -129,7 +144,7 @@ export function PeopleAdmin({
             {mode === "students" ? (
               <tr><th>Name</th><th>Employee no.</th><th>Cellphone</th><th>Status</th><th>Class</th><th></th></tr>
             ) : (
-              <tr><th>Name</th><th>Email</th><th>Roles</th><th>Runs classes</th></tr>
+              <tr><th>Name</th><th>Email</th><th>Roles</th><th>Runs classes</th><th>Account</th></tr>
             )}
           </thead>
           <tbody>
@@ -244,6 +259,38 @@ export function PeopleAdmin({
                       </div>
                     ) : (
                       <span className="text-slate-400">—</span>
+                    )}
+                  </td>
+                  <td className="whitespace-nowrap text-sm">
+                    <span className={`pill ${p.status === "active" ? "bg-emerald-100 text-emerald-800" : p.status === "pending" ? "bg-amber-100 text-amber-800" : "bg-slate-200 text-slate-700"}`}>
+                      {p.status === "pending" ? "Waiting" : p.status === "active" ? "Active" : "Deactivated"}
+                    </span>
+                    {isSuper && p.id !== selfId && (
+                      p.status === "active" ? (
+                        confirmDeactivate === p.id ? (
+                          <span className="ml-3">
+                            <button
+                              className="text-red-700 hover:underline"
+                              onClick={async () => {
+                                setConfirmDeactivate(null);
+                                await run(() => supabase.rpc("set_account_status", { p_user_id: p.id, p_status: "deactivated", p_reason: "Staff access removed" }), `${p.first_name || p.email} is deactivated and can no longer use staff pages.`);
+                              }}
+                            >
+                              Yes, deactivate
+                            </button>
+                            <button className="ml-2 text-slate-500 hover:underline" onClick={() => setConfirmDeactivate(null)}>Cancel</button>
+                          </span>
+                        ) : (
+                          <button className="ml-3 text-brand-600 hover:underline" onClick={() => setConfirmDeactivate(p.id)}>Deactivate</button>
+                        )
+                      ) : (
+                        <button
+                          className="ml-3 text-brand-600 hover:underline"
+                          onClick={() => run(() => supabase.rpc("set_account_status", { p_user_id: p.id, p_status: "active", p_reason: "Staff access restored" }), `${p.first_name || p.email} is active again.`)}
+                        >
+                          Activate
+                        </button>
+                      )
                     )}
                   </td>
                 </tr>

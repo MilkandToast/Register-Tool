@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { AuthCard } from "@/components/AppShell";
 import { isValidCellphone, normaliseCellphone } from "@/lib/format";
+import { PRIVACY_VERSION } from "@/lib/privacy";
 import { createClient } from "@/lib/supabase/client";
 
 export default function SignupPage() {
@@ -16,6 +17,7 @@ export default function SignupPage() {
     password: "",
     confirm: "",
   });
+  const [privacy, setPrivacy] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
@@ -34,6 +36,7 @@ export default function SignupPage() {
     if (form.password.length < 10) return setError("Password must be at least 10 characters.");
     if (!/[A-Za-z]/.test(form.password) || !/\d/.test(form.password)) return setError("Password must contain letters and numbers.");
     if (form.password !== form.confirm) return setError("Passwords do not match.");
+    if (!privacy) return setError("Please read and accept the privacy policy.");
 
     setBusy(true);
     const supabase = createClient();
@@ -47,6 +50,7 @@ export default function SignupPage() {
           surname: form.surname.trim(),
           employee_number: employeeNumber,
           cellphone,
+          privacy_version: PRIVACY_VERSION,
         },
       },
     });
@@ -110,6 +114,14 @@ export default function SignupPage() {
           <label className="label" htmlFor="confirm">Confirm password</label>
           <input id="confirm" type="password" autoComplete="new-password" required className="input" value={form.confirm} onChange={set("confirm")} />
         </div>
+        <label className="flex items-start gap-3 text-sm">
+          <input type="checkbox" className="mt-1 h-5 w-5" checked={privacy} onChange={(e) => setPrivacy(e.target.checked)} />
+          <span>
+            I have read the{" "}
+            <Link href="/privacy" target="_blank" className="text-brand-600 hover:underline">privacy policy</Link>{" "}
+            and agree to TCM using my information as described.
+          </span>
+        </label>
         <button className="btn-primary w-full" disabled={busy}>{busy ? "Creating account..." : "Create account"}</button>
         <p className="text-center text-sm">
           Already have an account? <Link href="/login" className="text-brand-600 hover:underline">Log in</Link>

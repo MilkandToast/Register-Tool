@@ -20,12 +20,12 @@ through a database function that checks who is calling.
 
 | Who | Where | What |
 | --- | --- | --- |
-| Everyone | `/login`, `/signup`, `/forgot-password` | Accounts with email verification |
-| Student | `/student` | Register status, signature pad, location check, confirmation, own history |
+| Everyone | `/login`, `/signup`, `/forgot-password`, `/privacy` | Accounts with email verification; privacy policy everyone must accept (`/privacy/accept`) |
+| Student | `/student` | Register status, classroom code, signature pad (phone or PC), confirmation, own history |
 | Staff | `/mfa` | Two-step sign-in with an authenticator app (required for staff) |
-| Facilitator, super admin | `/staff` | Open/close the register, live roster, corrections |
+| Facilitator, super admin | `/staff` | Open/close the register, classroom code (projector view), live roster, corrections, unlock after wrong codes |
 | All staff | `/staff/history` | Past registers, search, PDF and Excel export |
-| Manager (read-only), super admin | `/admin` | Approve students, assign classes, staff roles, geofence settings, audit log |
+| Manager (read-only), super admin | `/admin` | Approve students, assign classes, add or deactivate staff and admins, geofence settings, audit log |
 
 ## Run it locally
 
@@ -56,6 +56,9 @@ Checks: `npm run lint`, `npm run typecheck`, `npm test`, `npm run build`.
    "Use this device's current location"), give Miriam and the System Support
    facilitator the facilitator role and their class, give Zamani the manager
    role, then approve students and assign their classes as they sign up.
+4. Before launch, fill in the Information Officer's name and email in
+   `lib/privacy.ts` and have TCM check the policy text. Changing
+   `PRIVACY_VERSION` there makes everyone accept the policy again.
 
 ## Free-plan housekeeping
 

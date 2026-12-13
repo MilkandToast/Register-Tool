@@ -11,6 +11,8 @@ export interface Profile {
   email: string;
   status: AccountStatus;
   created_at: string;
+  privacy_version: string | null;
+  privacy_accepted_at: string | null;
 }
 
 export interface ClassRow {
@@ -47,6 +49,12 @@ export interface Entry {
   signature_path: string | null;
   location_check_id: string | null;
   created_via: string;
+}
+
+export interface CodeAttempt {
+  session_id: string;
+  student_id: string;
+  failures: number;
 }
 
 export interface SignResult {

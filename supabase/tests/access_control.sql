@@ -1,0 +1,352 @@
+-- Access-control and attendance-rule tests. Each check runs as a real
+-- database role with a JWT, the same way the API would call it.
+--
+-- Run on a throwaway database only (it creates users and data):
+--   psql "$DB_URL" -v ON_ERROR_STOP=1 -f supabase/tests/access_control.sql
+-- A failed check stops the run with "FAIL: ...".
+
+\set QUIET on
+\o /dev/null
+set client_min_messages = notice;
+
+create schema tests;
+grant usage on schema tests to anon, authenticated;
+
+create table tests.people (name text primary key, id uuid not null);
+grant select on tests.people to anon, authenticated;
+
+create function tests.id(p_name text) returns uuid language sql stable as $$
+  select id from tests.people where name = p_name;
+$$;
+
+create function tests.login(p_name text, p_aal text default 'aal2') returns void
+language plpgsql as $$
+begin
+  if p_name is null then
+    perform set_config('request.jwt.claims', '{"role":"anon"}', false);
+  else
+    perform set_config('request.jwt.claims',
+      jsonb_build_object('sub', tests.id(p_name), 'role', 'authenticated', 'aal', p_aal)::text, false);
+  end if;
+end;
+$$;
+
+create function tests.ok(p_cond boolean, p_label text) returns void
+language plpgsql as $$
+begin
+  if p_cond is not true then
+    raise exception 'FAIL: %', p_label;
+  end if;
+  raise notice 'ok - %', p_label;
+end;
+$$;
+
+-- passes if the statement raises (any error), optionally matching a pattern
+create function tests.throws(p_sql text, p_label text, p_like text default null) returns void
+language plpgsql as $$
+begin
+  begin
+    execute p_sql;
+  exception when others then
+    if p_like is not null and sqlerrm not ilike p_like then
+      raise exception 'FAIL: % (wrong error: %)', p_label, sqlerrm;
+    end if;
+    raise notice 'ok - % (%)', p_label, sqlerrm;
+    return;
+  end;
+  raise exception 'FAIL: % (no error raised)', p_label;
+end;
+$$;
+
+-- rows visible to the current role
+create function tests.count(p_sql text) returns bigint
+language plpgsql as $$
+declare n bigint;
+begin
+  execute 'select count(*) from (' || p_sql || ') q' into n;
+  return n;
+end;
+$$;
+
+grant execute on all functions in schema tests to anon, authenticated;
+
+-- ---------- Fixture: people, roles, classes, settings ----------
+
+insert into auth.users (email, raw_user_meta_data) values
+  ('super@test.local', '{}'),
+  ('manager@test.local', '{}'),
+  ('fac.sys@test.local', '{}'),
+  ('fac.tech@test.local', '{}'),
+  ('stu.sys@test.local', '{"first_name":"Sipho","surname":"Dlamini","employee_number":"00123","cellphone":"+27 82 123 4567"}'),
+  ('stu.sys2@test.local', '{"first_name":"Lerato","surname":"Mokoena","employee_number":"00124","cellphone":"+27821234568"}'),
+  ('stu.tech@test.local', '{"first_name":"Thabo","surname":"Nkosi","employee_number":"00200","cellphone":"+27821234569"}'),
+  ('stu.pending@test.local', '{"first_name":"Pending","surname":"Student","employee_number":"00300","cellphone":"+27821234570"}'),
+  ('stu.gone@test.local', '{"first_name":"Gone","surname":"Student","employee_number":"00400","cellphone":"+27821234571"}');
+
+insert into tests.people (name, id)
+select split_part(email, '@', 1), id from auth.users;
+
+select tests.ok((select count(*) from public.profiles where status = 'pending') = 9,
+  'sign-up trigger creates a pending profile for every new account');
+select tests.ok((select cellphone from public.profiles where id = tests.id('stu.sys')) = '+27821234567',
+  'cellphone is normalised to +27 format');
+select tests.ok((select employee_number from public.profiles where id = tests.id('stu.sys')) = '00123',
+  'employee number keeps leading zeroes');
+
+select tests.throws($$insert into auth.users (email, raw_user_meta_data)
+  values ('dup@test.local', '{"employee_number":"00123"}')$$,
+  'duplicate employee number is rejected at sign-up', '%duplicate%');
+
+-- first super admin via the bootstrap function (SQL editor only)
+select private.bootstrap_super_admin('super@test.local');
+
+-- the rest is set up as the super admin, through the real functions
+update public.profiles set status = 'active' where id <> tests.id('stu.pending');
+delete from public.user_roles where user_id in (tests.id('super'), tests.id('manager'), tests.id('fac.sys'), tests.id('fac.tech')) and role = 'student';
+
+select tests.login('super');
+set role authenticated;
+select public.set_role(tests.id('manager'), 'manager', true, 'Zamani');
+select public.set_role(tests.id('fac.sys'), 'facilitator', true, 'setup');
+select public.set_role(tests.id('fac.tech'), 'facilitator', true, 'Miriam');
+select public.set_facilitator_class(tests.id('fac.sys'), (select id from public.classes where code = 'SYS'), true);
+select public.set_facilitator_class(tests.id('fac.tech'), (select id from public.classes where code = 'TECH'), true);
+select public.assign_class(tests.id('stu.sys'), (select id from public.classes where code = 'SYS'));
+select public.assign_class(tests.id('stu.sys2'), (select id from public.classes where code = 'SYS'));
+select public.assign_class(tests.id('stu.tech'), (select id from public.classes where code = 'TECH'));
+select public.assign_class(tests.id('stu.pending'), (select id from public.classes where code = 'SYS'));
+select public.assign_class(tests.id('stu.gone'), (select id from public.classes where code = 'SYS'));
+-- test-only office point (not TCM's real office)
+select public.update_settings(-26.000000, 28.000000, 150, 100, 15, true, true, 'test fixture');
+reset role;
+
+-- ---------- 1. Anonymous callers ----------
+
+select tests.login(null);
+set role anon;
+select tests.throws('select * from public.profiles', 'anon cannot read profiles', '%permission denied%');
+select tests.throws('select * from public.attendance_entries', 'anon cannot read attendance', '%permission denied%');
+select tests.throws('select * from public.system_settings', 'anon cannot read settings', '%permission denied%');
+select tests.throws($$select public.sign_attendance(gen_random_uuid(), 0, 0, 10)$$,
+  'anon cannot call sign_attendance', '%permission denied%');
+select tests.throws($$select public.open_session(gen_random_uuid())$$,
+  'anon cannot call open_session', '%permission denied%');
+select tests.throws('select private.is_super_admin()', 'anon cannot call private helpers', '%permission denied%');
+reset role;
+
+-- ---------- 2. Facilitators open registers ----------
+
+select tests.login('fac.tech');
+set role authenticated;
+select tests.throws($$select public.open_session((select id from public.classes where code = 'SYS'))$$,
+  'Technical Support facilitator cannot open a System Support register', '%cannot open%');
+select tests.ok(tests.count($$select 1 from public.classes where code = 'SYS'$$) = 0,
+  'Technical Support facilitator cannot see the System Support class');
+reset role;
+
+select tests.login('fac.sys', 'aal1');
+set role authenticated;
+select tests.throws($$select public.open_session((select id from public.classes where code = 'SYS'))$$,
+  'facilitator without two-step sign-in cannot open a register', '%cannot open%');
+reset role;
+
+select tests.login('fac.sys');
+set role authenticated;
+create temp table sys_session as
+  select * from public.open_session((select id from public.classes where code = 'SYS'), 'Morning',
+    now() - interval '1 hour', 15);
+select tests.ok((select count(*) from sys_session) = 1, 'System Support facilitator opens own register');
+select tests.throws($$select public.open_session((select id from public.classes where code = 'SYS'))$$,
+  'a second open register for the same class is rejected', '%already open%');
+reset role;
+grant select on sys_session to authenticated;
+
+select tests.login('fac.tech');
+set role authenticated;
+create temp table tech_session as
+  select * from public.open_session((select id from public.classes where code = 'TECH'));
+reset role;
+grant select on tech_session to authenticated;
+
+-- ---------- 3. Students sign ----------
+
+select tests.login('stu.sys');
+set role authenticated;
+
+select tests.throws($$select public.sign_attendance((select id from sys_session), -26.0001, 28.0001, 20)$$,
+  'signing without an uploaded signature is rejected', '%signature%');
+
+select tests.throws($$insert into storage.objects (bucket_id, name)
+  values ('signatures', (select id from sys_session)::text || '/' || tests.id('stu.sys2')::text || '.png')$$,
+  'student cannot upload a signature under another student''s name', '%row-level security%');
+select tests.throws($$insert into storage.objects (bucket_id, name)
+  values ('signatures', (select id from tech_session)::text || '/' || tests.id('stu.sys')::text || '.png')$$,
+  'student cannot upload a signature for another class''s register', '%row-level security%');
+
+insert into storage.objects (bucket_id, name)
+  values ('signatures', (select id from sys_session)::text || '/' || tests.id('stu.sys')::text || '.png');
+select tests.ok(true, 'student uploads own signature for own open register');
+
+select tests.ok((public.sign_attendance((select id from sys_session), -25.9, 28.0, 20) ->> 'code') = 'outside',
+  'signing 11 km from the office is rejected with a reason');
+select tests.ok((public.sign_attendance((select id from sys_session), -26.0001, 28.0001, 500) ->> 'code') = 'low_accuracy',
+  'signing with 500 m GPS accuracy is rejected');
+select tests.ok((public.sign_attendance((select id from sys_session), null, null, null) ->> 'code') = 'unavailable',
+  'signing without location is rejected');
+
+select tests.throws($$select public.sign_attendance((select id from tech_session), -26.0001, 28.0001, 20)$$,
+  'student cannot sign the other class''s register', '%not for your class%');
+
+select tests.ok((public.sign_attendance((select id from sys_session), -26.0003, 28.0003, 20) ->> 'ok')::boolean,
+  'student inside the geofence signs successfully');
+select tests.ok((select is_late from public.attendance_entries where student_id = tests.id('stu.sys')),
+  'entry is marked late from server time (session started 1 hour ago, 15 min grace)');
+select tests.throws($$select public.sign_attendance((select id from sys_session), -26.0003, 28.0003, 20)$$,
+  'second signature for the same register is rejected', '%already signed%');
+
+select tests.throws($$insert into public.attendance_entries (session_id, class_id, student_id, status,
+  signed_at, first_name_snapshot, surname_snapshot, signature_path, created_via)
+  select id, class_id, tests.id('stu.sys2'), 'signed', now() - interval '2 hours', 'x', 'y', 'z', 'student' from sys_session$$,
+  'student cannot insert attendance rows directly', '%permission denied%');
+select tests.throws($$update public.attendance_entries set signed_at = now() - interval '3 hours'$$,
+  'student cannot change their signing time', '%permission denied%');
+select tests.throws($$update public.profiles set employee_number = '99999' where id = auth.uid()$$,
+  'student cannot change their own employee number', '%permission denied%');
+select tests.throws($$update public.profiles set status = 'active' where id = auth.uid()$$,
+  'student cannot change their own account status', '%permission denied%');
+select tests.throws($$select public.set_role(auth.uid(), 'super_admin', true)$$,
+  'student cannot grant themselves a role', '%super administrator%');
+update public.profiles set cellphone = '+27820000000' where id = auth.uid();
+select tests.ok((select cellphone from public.profiles where id = auth.uid()) = '+27820000000',
+  'student can update their own cellphone');
+
+select tests.ok(tests.count('select 1 from public.profiles') = 1, 'student sees only their own profile');
+select tests.ok(tests.count('select 1 from public.attendance_entries') = 1, 'student sees only their own entries');
+select tests.ok(tests.count('select 1 from public.location_checks') = 0, 'student cannot read location checks');
+select tests.ok(tests.count('select 1 from public.audit_logs') = 0, 'student cannot read the audit log');
+select tests.ok(tests.count('select 1 from public.system_settings') = 0, 'student cannot read settings');
+select tests.ok(tests.count('select 1 from public.attendance_sessions') = 1, 'student sees only their own class''s registers');
+reset role;
+
+-- other student reads
+select tests.login('stu.sys2');
+set role authenticated;
+select tests.ok(tests.count($$select 1 from storage.objects where name like '%' || tests.id('stu.sys')::text || '%'$$) = 0,
+  'student cannot read another student''s signature image');
+reset role;
+
+-- pending and deactivated students
+select tests.login('super');
+set role authenticated;
+select public.set_account_status(tests.id('stu.gone'), 'deactivated', 'left the programme');
+reset role;
+
+select tests.login('stu.pending');
+set role authenticated;
+select tests.throws($$select public.sign_attendance((select id from sys_session), -26.0003, 28.0003, 20)$$,
+  'pending (unapproved) student cannot sign', '%not active%');
+reset role;
+select tests.login('stu.gone');
+set role authenticated;
+select tests.throws($$select public.sign_attendance((select id from sys_session), -26.0003, 28.0003, 20)$$,
+  'deactivated student cannot sign', '%not active%');
+reset role;
+
+-- ---------- 4. Staff visibility ----------
+
+select tests.login('fac.sys');
+set role authenticated;
+select tests.ok(tests.count('select 1 from public.attendance_entries') = 1,
+  'System Support facilitator sees the signed entry');
+select tests.ok(tests.count('select 1 from public.location_checks') = 4,
+  'facilitator sees every signing attempt for their class');
+select tests.ok(tests.count($$select 1 from public.profiles where id = tests.id('stu.tech')$$) = 0,
+  'System Support facilitator cannot see Technical Support students');
+select tests.ok(tests.count('select 1 from public.attendance_sessions') = 1,
+  'System Support facilitator sees only their class''s registers');
+select tests.ok(tests.count('select 1 from public.audit_logs') = 0, 'facilitator cannot read the audit log');
+select tests.ok(tests.count($$select 1 from storage.objects where bucket_id = 'signatures'$$) = 1,
+  'facilitator can read signatures for their class');
+select tests.throws($$select public.update_settings(0, 0, 150, 100, 15, false, false)$$,
+  'facilitator cannot change settings', '%super administrator%');
+select tests.throws($$select public.assign_class(tests.id('stu.tech'), (select id from public.classes where code = 'SYS'))$$,
+  'facilitator cannot change class allocation', '%super administrator%');
+reset role;
+
+select tests.login('fac.tech');
+set role authenticated;
+select tests.ok(tests.count('select 1 from public.attendance_entries') = 0,
+  'Technical Support facilitator cannot see System Support entries');
+select tests.ok(tests.count($$select 1 from storage.objects where bucket_id = 'signatures'$$) = 0,
+  'Technical Support facilitator cannot read System Support signatures');
+select tests.throws($$select public.close_session((select id from sys_session))$$,
+  'Technical Support facilitator cannot close a System Support register', '%cannot close%');
+select tests.throws($$select public.correct_entry((select id from sys_session), tests.id('stu.sys'), 'excused', 'testing reason')$$,
+  'Technical Support facilitator cannot correct a System Support entry', '%cannot correct%');
+reset role;
+
+select tests.login('manager');
+set role authenticated;
+select tests.ok(tests.count('select 1 from public.attendance_sessions') = 2, 'manager sees registers for both classes');
+select tests.ok(tests.count('select 1 from public.attendance_entries') = 1, 'manager sees attendance entries');
+select tests.ok(tests.count('select 1 from public.audit_logs') > 0, 'manager can read the audit log');
+select tests.throws($$select public.open_session((select id from public.classes where code = 'TECH'))$$,
+  'manager cannot open a register', '%cannot open%');
+select tests.throws($$select public.close_session((select id from tech_session))$$,
+  'manager cannot close a register', '%cannot close%');
+select tests.throws($$select public.update_settings(0, 0, 150, 100, 15, false, false)$$,
+  'manager cannot change settings', '%super administrator%');
+select tests.throws($$delete from public.audit_logs$$, 'manager cannot delete audit rows', '%permission denied%');
+reset role;
+
+select tests.login('manager', 'aal1');
+set role authenticated;
+select tests.ok(tests.count('select 1 from public.attendance_entries') = 0,
+  'manager without two-step sign-in sees nothing');
+reset role;
+
+-- ---------- 5. Closing and corrections ----------
+
+select tests.login('fac.sys');
+set role authenticated;
+select public.close_session((select id from sys_session));
+select tests.ok(
+  (select count(*) from public.attendance_entries e join sys_session s on s.id = e.session_id where e.status = 'absent') = 1,
+  'closing marks the one active student who did not sign as absent (not pending or deactivated)');
+select tests.throws($$select public.correct_entry((select id from sys_session), tests.id('stu.sys2'), 'excused', 'no')$$,
+  'correction without a proper reason is rejected', '%reason%');
+select tests.throws($$select public.correct_entry((select id from sys_session), tests.id('stu.sys2'), 'signed', 'was here really')$$,
+  'staff cannot mark someone signed without a captured signature', '%no captured signature%');
+select public.correct_entry((select id from sys_session), tests.id('stu.sys2'), 'excused', 'Doctor''s note supplied');
+select tests.ok(tests.count($$select 1 from public.attendance_corrections where new_status = 'excused'$$) = 1,
+  'facilitator correction is recorded with old value, new value and reason');
+reset role;
+
+select tests.login('stu.sys2');
+set role authenticated;
+select tests.throws($$insert into storage.objects (bucket_id, name)
+  values ('signatures', (select id from sys_session)::text || '/' || tests.id('stu.sys2')::text || '.png')$$,
+  'student cannot upload a signature after the register is closed', '%row-level security%');
+select tests.throws($$select public.sign_attendance((select id from sys_session), -26.0003, 28.0003, 20)$$,
+  'student cannot sign a closed register', '%closed%');
+reset role;
+
+-- ---------- 6. History survives deactivation ----------
+
+select tests.login('super');
+set role authenticated;
+select public.set_account_status(tests.id('stu.sys'), 'deactivated', 'left the programme');
+select tests.ok(tests.count($$select 1 from public.attendance_entries where student_id = tests.id('stu.sys') and status = 'signed'$$) = 1,
+  'deactivating a student keeps their signed history');
+select tests.ok(tests.count($$select 1 from public.audit_logs where action in
+  ('open_session','close_session','correct_entry','set_account_status','assign_class','update_settings','grant_role')$$) >= 7,
+  'privileged actions are written to the audit log');
+select tests.throws($$select public.set_account_status(auth.uid(), 'deactivated')$$,
+  'super admin cannot lock themselves out', '%own account%');
+reset role;
+
+select tests.throws($$delete from public.profiles where id = tests.id('stu.sys')$$,
+  'even the database owner cannot delete a student who has attendance history', '%foreign key%');
+
+\o
+\echo 'All access-control tests passed.'

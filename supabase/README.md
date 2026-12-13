@@ -1,0 +1,48 @@
+# Database (Supabase)
+
+The TCM attendance database is defined entirely by the SQL files in
+`migrations/`, applied in filename order. Do not change tables in the
+Supabase dashboard; add a new migration instead.
+
+| File | What it does |
+| --- | --- |
+| `20261213160000_archive_legacy_checkin.sql` | Moves the old code-based check-in tables (a few test rows) into a `legacy` schema the API cannot reach |
+| `20261213160100_core_schema.sql` | Tables for people, roles, classes, registers, attendance, location checks, corrections, audit log, settings |
+| `20261213160200_access_helpers_and_rls.sql` | Role checks and Row Level Security: who can read what |
+| `20261213160300_attendance_functions.sql` | Every write: signing, opening/closing registers, corrections, admin actions |
+| `20261213160400_signatures_storage_realtime_seed.sql` | Private signature bucket, live updates, the two classes and the settings row |
+
+## Rules the database enforces
+
+- Students can only sign the open register of their own class, once, inside
+  the office geofence, with their own uploaded signature. The signing time is
+  the database's clock, never the phone's.
+- Facilitators only see and run their assigned classes. The Manager can read
+  everything but change nothing. Only the Super Administrator changes
+  people, roles, classes and settings.
+- Staff powers need two-step sign-in (authenticator app) while
+  `require_staff_mfa` is on.
+- Nothing is deleted: accounts are deactivated, and history is protected by
+  foreign keys. Privileged actions are written to `audit_logs`.
+
+## First-time setup
+
+1. Sign up (or invite) the super administrator's account in Supabase Auth.
+2. In the SQL editor, run once:
+   `select private.bootstrap_super_admin('their@email');`
+3. In the app, as super admin: measure the office on site and set the
+   coordinates and radius, grant roles, and assign facilitators to classes.
+
+## Tests
+
+`tests/access_control.sql` runs 71 checks as real database roles (anon,
+each student, each facilitator, manager, super admin). On plain PostgreSQL:
+
+```sh
+psql "$DB_URL" -f tests/local_stub.sql      # only on a throwaway, non-Supabase database
+for f in migrations/*.sql; do psql "$DB_URL" -v ON_ERROR_STOP=1 -f "$f"; done
+psql "$DB_URL" -v ON_ERROR_STOP=1 -f tests/access_control.sql
+```
+
+GitHub Actions runs the same steps on every pull request that touches
+`supabase/`. Never run the tests against the live project: they create users.

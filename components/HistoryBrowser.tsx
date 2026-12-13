@@ -1,0 +1,235 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { RosterTable } from "@/components/RosterTable";
+import { buildRegisterPdf, buildRegisterXlsx, downloadBytes, type ExportSession } from "@/lib/exports";
+import { formatDate, formatTime, todayLocal } from "@/lib/format";
+import { loadRoster, type RosterRow } from "@/lib/staff-data";
+import { createClient } from "@/lib/supabase/client";
+import type { ClassRow, Session } from "@/lib/types";
+
+function daysAgo(n: number): string {
+  const d = new Date();
+  d.setDate(d.getDate() - n);
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Johannesburg" }).format(d);
+}
+
+type SessionWithCounts = Session & { signed: number; total: number };
+
+export function HistoryBrowser({ classes, manageable }: { classes: ClassRow[]; manageable: string[] }) {
+  const supabase = useMemo(() => createClient(), []);
+  const [classId, setClassId] = useState<string>("all");
+  const [from, setFrom] = useState(daysAgo(30));
+  const [to, setTo] = useState(todayLocal());
+  const [search, setSearch] = useState("");
+  const [sessions, setSessions] = useState<SessionWithCounts[]>([]);
+  const [selected, setSelected] = useState<Session | null>(null);
+  const [rows, setRows] = useState<RosterRow[]>([]);
+  const [names, setNames] = useState<Record<string, string>>({});
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState("");
+
+  const classById = useMemo(() => new Map(classes.map((c) => [c.id, c])), [classes]);
+
+  const loadSessions = useCallback(async () => {
+    setError("");
+    let q = supabase
+      .from("attendance_sessions")
+      .select("*, attendance_entries(status)")
+      .gte("session_date", from)
+      .lte("session_date", to)
+      .order("session_date", { ascending: false })
+      .order("opened_at", { ascending: false });
+    if (classId !== "all") q = q.eq("class_id", classId);
+    const { data, error } = await q;
+    if (error) return setError(error.message);
+    setSessions(
+      (data ?? []).map((s) => {
+        const entries = (s.attendance_entries ?? []) as { status: string }[];
+        return { ...(s as Session), signed: entries.filter((e) => e.status === "signed").length, total: entries.length };
+      }),
+    );
+  }, [supabase, classId, from, to]);
+
+  useEffect(() => {
+    loadSessions();
+  }, [loadSessions]);
+
+  const openSession = useCallback(
+    async (s: Session) => {
+      setSelected(s);
+      setRows([]);
+      try {
+        setRows(await loadRoster(supabase, s));
+      } catch (e) {
+        setError((e as Error).message);
+      }
+    },
+    [supabase],
+  );
+
+  // staff names for "opened by"
+  async function staffNames(ids: string[]): Promise<Record<string, string>> {
+    const missing = ids.filter((id) => id && !names[id]);
+    if (missing.length === 0) return names;
+    const { data } = await supabase.from("profiles").select("id, first_name, surname, email").in("id", missing);
+    const next = { ...names };
+    for (const p of data ?? []) next[p.id] = `${p.first_name} ${p.surname}`.trim() || p.email;
+    setNames(next);
+    return next;
+  }
+
+  async function toExport(list: Session[]): Promise<ExportSession[]> {
+    const who = await staffNames(list.flatMap((s) => [s.opened_by, s.closed_by ?? ""]));
+    const out: ExportSession[] = [];
+    for (const s of list) {
+      const roster = selected?.id === s.id && rows.length ? rows : await loadRoster(supabase, s);
+      const withSigs = await Promise.all(
+        roster.map(async (r) => {
+          let signature: Uint8Array | null = null;
+          if (r.entry?.signature_path && r.entry.status === "signed") {
+            const { data } = await supabase.storage.from("signatures").download(r.entry.signature_path);
+            if (data) signature = new Uint8Array(await data.arrayBuffer());
+          }
+          return {
+            firstName: r.firstName,
+            surname: r.surname,
+            employeeNumber: r.employeeNumber,
+            status: r.entry?.status ?? "none",
+            signedAt: r.entry?.signed_at ?? null,
+            isLate: r.entry?.is_late ?? null,
+            signature,
+          };
+        }),
+      );
+      out.push({
+        className: classById.get(s.class_id)?.name ?? "",
+        sessionDate: s.session_date,
+        label: s.label,
+        openedAt: s.opened_at,
+        closedAt: s.closed_at,
+        openedBy: who[s.opened_by] ?? "",
+        closedBy: s.closed_by ? who[s.closed_by] ?? "" : null,
+        rows: withSigs,
+      });
+    }
+    return out;
+  }
+
+  async function exportPdf(list: Session[]) {
+    setBusy("pdf");
+    setError("");
+    try {
+      const bytes = await buildRegisterPdf(await toExport(list));
+      const name = list.length === 1 ? `register-${classById.get(list[0].class_id)?.code}-${list[0].session_date}.pdf` : `registers-${from}-to-${to}.pdf`;
+      downloadBytes(bytes, name, "application/pdf");
+    } catch (e) {
+      setError((e as Error).message);
+    }
+    setBusy("");
+  }
+
+  async function exportXlsx(list: Session[]) {
+    setBusy("xlsx");
+    setError("");
+    try {
+      const bytes = await buildRegisterXlsx(await toExport(list));
+      const name = list.length === 1 ? `register-${classById.get(list[0].class_id)?.code}-${list[0].session_date}.xlsx` : `attendance-${from}-to-${to}.xlsx`;
+      downloadBytes(bytes, name, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+    } catch (e) {
+      setError((e as Error).message);
+    }
+    setBusy("");
+  }
+
+  const term = search.trim().toLowerCase();
+  const visibleRows = term
+    ? rows.filter((r) => `${r.firstName} ${r.surname} ${r.employeeNumber ?? ""}`.toLowerCase().includes(term))
+    : rows;
+
+  return (
+    <div className="space-y-4">
+      <h1 className="text-2xl font-semibold tracking-tight">Attendance history</h1>
+
+      <div className="card grid grid-cols-2 gap-3 md:grid-cols-4">
+        <div className="col-span-2 md:col-span-1">
+          <label className="label" htmlFor="cls">Class</label>
+          <select id="cls" className="input" value={classId} onChange={(e) => setClassId(e.target.value)}>
+            {classes.length > 1 && <option value="all">All my classes</option>}
+            {classes.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </select>
+        </div>
+        <div>
+          <label className="label" htmlFor="from">From</label>
+          <input id="from" type="date" className="input" value={from} onChange={(e) => setFrom(e.target.value)} />
+        </div>
+        <div>
+          <label className="label" htmlFor="to">To</label>
+          <input id="to" type="date" className="input" value={to} onChange={(e) => setTo(e.target.value)} />
+        </div>
+        <div className="col-span-2 flex items-end gap-2 md:col-span-1">
+          <button className="btn-secondary flex-1" disabled={!sessions.length || !!busy} onClick={() => exportPdf(sessions)}>{busy === "pdf" ? "..." : "All PDF"}</button>
+          <button className="btn-secondary flex-1" disabled={!sessions.length || !!busy} onClick={() => exportXlsx(sessions)}>{busy === "xlsx" ? "..." : "All Excel"}</button>
+        </div>
+      </div>
+
+      {error && <p className="alert-error">{error}</p>}
+
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[22rem_1fr]">
+        <div className="card max-h-[70vh] overflow-y-auto p-0">
+          {sessions.length === 0 ? (
+            <p className="p-4 text-sm text-slate-600">No registers in this period.</p>
+          ) : (
+            <ul>
+              {sessions.map((s) => (
+                <li key={s.id}>
+                  <button
+                    onClick={() => openSession(s)}
+                    className={`flex w-full items-center justify-between border-b border-slate-100 px-4 py-3 text-left hover:bg-slate-50 ${selected?.id === s.id ? "bg-brand-50" : ""}`}
+                  >
+                    <span>
+                      <span className="block text-sm font-medium">{formatDate(s.session_date)}{s.label ? ` · ${s.label}` : ""}</span>
+                      <span className="block text-xs text-slate-500">{classById.get(s.class_id)?.name} · {s.status === "open" ? "open now" : `closed ${formatTime(s.closed_at).slice(0, 5)}`}</span>
+                    </span>
+                    <span className="text-sm tabular-nums text-slate-600">{s.signed}{s.status === "closed" ? `/${s.total}` : ""}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+
+        <div className="card p-0">
+          {!selected ? (
+            <p className="p-4 text-sm text-slate-600">Choose a register on the left to see who signed and to download it.</p>
+          ) : (
+            <>
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 p-4">
+                <div>
+                  <p className="font-semibold">{classById.get(selected.class_id)?.name} · {formatDate(selected.session_date)}{selected.label ? ` · ${selected.label}` : ""}</p>
+                  <p className="text-xs text-slate-500">Opened {formatTime(selected.opened_at)}{selected.closed_at ? ` · closed ${formatTime(selected.closed_at)}` : " · still open"}</p>
+                </div>
+                <div className="flex gap-2">
+                  <button className="btn-primary" disabled={!!busy} onClick={() => exportPdf([selected])}>{busy === "pdf" ? "Building..." : "PDF"}</button>
+                  <button className="btn-secondary" disabled={!!busy} onClick={() => exportXlsx([selected])}>{busy === "xlsx" ? "Building..." : "Excel"}</button>
+                </div>
+              </div>
+              <div className="p-4 pb-0">
+                <input className="input" placeholder="Search name, surname or employee number" value={search} onChange={(e) => setSearch(e.target.value)} />
+              </div>
+              <RosterTable
+                rows={visibleRows}
+                sessionId={selected.id}
+                canCorrect={manageable.includes(selected.class_id)}
+                onChanged={() => {
+                  openSession(selected);
+                  loadSessions();
+                }}
+              />
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

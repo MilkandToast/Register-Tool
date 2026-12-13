@@ -24,12 +24,13 @@ export default function ResetPasswordPage() {
     const { error } = await supabase.auth.updateUser({ password });
     setBusy(false);
     if (error) return setError(error.message);
+    await supabase.rpc("password_changed");
     router.replace("/");
     router.refresh();
   }
 
   return (
-    <AuthCard title="Choose a new password">
+    <AuthCard title="Choose a new password" subtitle="If you were given a temporary password, choose your own now. Only you should know it.">
       <form onSubmit={onSubmit} className="space-y-4">
         {error && <p className="alert-error">{error}</p>}
         <div>

@@ -534,5 +534,47 @@ insert into auth.users (email, raw_user_meta_data)
 select tests.ok((select privacy_accepted_at is not null from public.profiles where email = 'new@test.local'),
   'accepting the privacy policy at sign-up is recorded');
 
+-- ---------- 10. Super admin sets a temporary password ----------
+
+insert into auth.sessions (user_id) values (tests.id('stu.sys2'));
+
+select tests.login('fac.tech');
+set role authenticated;
+select tests.throws($$select public.admin_set_temporary_password(tests.id('stu.sys2'), 'Temporary123')$$,
+  'facilitator cannot reset a password', '%super administrator%');
+reset role;
+
+select tests.login('super');
+set role authenticated;
+select tests.throws($$select public.admin_set_temporary_password(tests.id('stu.sys2'), 'short1')$$,
+  'a weak temporary password is rejected', '%at least 10%');
+select tests.throws($$select public.admin_set_temporary_password(auth.uid(), 'Temporary123')$$,
+  'super admin cannot reset their own password here', '%your own password%');
+select public.set_role(tests.id('fac.tech'), 'super_admin', true, 'second admin');
+select tests.throws($$select public.admin_set_temporary_password(tests.id('fac.tech'), 'Temporary123')$$,
+  'super admin cannot reset another super admin''s password', '%must reset their own%');
+select public.set_role(tests.id('fac.tech'), 'super_admin', false, 'undo');
+select public.admin_set_temporary_password(tests.id('stu.sys2'), 'Temporary123', 'forgot password');
+reset role;
+
+select tests.ok((select encrypted_password = extensions.crypt('Temporary123', encrypted_password)
+                   from auth.users where id = tests.id('stu.sys2')),
+  'the temporary password is stored hashed and works');
+select tests.ok((select must_change_password from public.profiles where id = tests.id('stu.sys2')),
+  'the student must choose a new password at next sign-in');
+select tests.ok(not exists (select 1 from auth.sessions where user_id = tests.id('stu.sys2')),
+  'the student''s other sessions are signed out');
+select tests.ok(not exists (select 1 from public.audit_logs
+                  where action = 'set_temporary_password' and (coalesce(after::text, '') || coalesce(reason, '')) like '%Temporary123%')
+  and exists (select 1 from public.audit_logs where action = 'set_temporary_password'),
+  'the reset is audited without the password');
+
+select tests.login('stu.sys2');
+set role authenticated;
+select public.password_changed();
+select tests.ok(not (select must_change_password from public.profiles where id = auth.uid()),
+  'the student clears the flag after choosing a password');
+reset role;
+
 \o
 \echo 'All access-control tests passed.'

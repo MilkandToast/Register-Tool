@@ -46,6 +46,17 @@ Checks: `npm run lint`, `npm run typecheck`, `npm test`, `npm run build`.
    Worker's address and add `https://<that address>/auth/confirm` to the
    redirect URLs, so email links come back to the app.
 
+## Email
+
+TCM sends no email for now (decided 13 Dec 2026): in Supabase,
+Authentication → Sign In / Providers → Email, **Confirm email** is off, so
+students are signed in as soon as they create an account and the super
+admin's approval is the check. Password-reset emails only reach addresses
+Supabase's built-in mailer allows, so students who forget their password
+ask the super admin, who resets it in Supabase → Authentication → Users.
+To turn email on later, add a verified domain in Resend, set it as custom
+SMTP in Supabase, and switch **Confirm email** back on.
+
 ## First-time setup
 
 1. Create your own account at `/signup` and confirm the email.

@@ -43,6 +43,7 @@ export default function ForgotPasswordPage() {
             <input id="email" type="email" required className="input" value={email} onChange={(e) => setEmail(e.target.value)} />
           </div>
           <button className="btn-primary w-full" disabled={busy}>{busy ? "Sending..." : "Send reset link"}</button>
+          <p className="text-center text-xs text-slate-500">No email after a few minutes? Ask your facilitator or the administrator to reset your password.</p>
           <p className="text-center text-sm"><Link href="/login" className="text-brand-600 hover:underline">Back to log in</Link></p>
         </form>
       )}

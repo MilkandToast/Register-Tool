@@ -1,6 +1,7 @@
 import type { EmailOtpType } from "@supabase/supabase-js";
 import { NextResponse, type NextRequest } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { IDLE_COOKIE, IDLE_MS } from "@/lib/idle";
 
 // Target of the links in sign-up and password-reset emails.
 export async function GET(request: NextRequest) {
@@ -26,5 +27,13 @@ export async function GET(request: NextRequest) {
     return NextResponse.redirect(new URL("/login?error=link", request.url));
   }
   const target = type === "recovery" ? "/reset-password" : safeNext;
-  return NextResponse.redirect(new URL(target, request.url));
+  const res = NextResponse.redirect(new URL(target, request.url));
+  // a fresh sign-in from an email link counts as activity
+  res.cookies.set(IDLE_COOKIE, String(Date.now()), {
+    path: "/",
+    maxAge: IDLE_MS / 1000,
+    sameSite: "lax",
+    secure: request.nextUrl.protocol === "https:",
+  });
+  return res;
 }

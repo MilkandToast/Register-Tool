@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { markActive } from "@/lib/idle";
 
 interface CodeState {
   code: string;
@@ -36,10 +37,15 @@ export function ClassCode({ sessionId, className }: { sessionId: string; classNa
     }
     load();
     const tick = setInterval(() => setNow(Date.now()), 1000);
+    // While the code is on screen (often projected with nobody touching the
+    // computer), count it as activity so the facilitator isn't logged out.
+    markActive();
+    const keepAlive = setInterval(() => markActive(), 60000);
     return () => {
       stopped = true;
       clearTimeout(timer);
       clearInterval(tick);
+      clearInterval(keepAlive);
     };
   }, [sessionId]);
 

@@ -1,0 +1,65 @@
+# TCM Digital Classroom Attendance
+
+A phone-first attendance register for TCM's System Support and Technical
+Support classes. Students sign the open register with a finger-drawn
+signature from inside the office; facilitators watch the register fill in
+live; the manager and super administrator see everything and export
+PDF/Excel registers with the real signatures.
+
+| Part | Technology |
+| --- | --- |
+| Web app | Next.js 16 (App Router, TypeScript, Tailwind) |
+| Hosting | Cloudflare Workers Free, via the OpenNext adapter |
+| Database, sign-in, files, live updates | Supabase Free (project "Student Register 2.0") |
+
+All security rules live in the database (see [`supabase/README.md`](supabase/README.md)):
+the browser only ever uses the public publishable key, and every write goes
+through a database function that checks who is calling.
+
+## Screens
+
+| Who | Where | What |
+| --- | --- | --- |
+| Everyone | `/login`, `/signup`, `/forgot-password` | Accounts with email verification |
+| Student | `/student` | Register status, signature pad, location check, confirmation, own history |
+| Staff | `/mfa` | Two-step sign-in with an authenticator app (required for staff) |
+| Facilitator, super admin | `/staff` | Open/close the register, live roster, corrections |
+| All staff | `/staff/history` | Past registers, search, PDF and Excel export |
+| Manager (read-only), super admin | `/admin` | Approve students, assign classes, staff roles, geofence settings, audit log |
+
+## Run it locally
+
+```sh
+cp .env.example .env.local   # fill in the URL and publishable key
+npm install
+npm run dev                  # http://localhost:3000
+```
+
+Checks: `npm run lint`, `npm run typecheck`, `npm test`, `npm run build`.
+
+## Deploy to Cloudflare (free)
+
+1. `npx wrangler login` (once).
+2. `npm run cf:deploy`. The Worker is called `tcm-attendance`; the two public
+   Supabase values are in `wrangler.jsonc`.
+3. In Supabase > Authentication > URL Configuration, set the Site URL to the
+   Worker's address and add `https://<that address>/auth/confirm` to the
+   redirect URLs, so email links come back to the app.
+
+## First-time setup
+
+1. Create your own account at `/signup` and confirm the email.
+2. In the Supabase SQL editor run once:
+   `select private.bootstrap_super_admin('you@example.com');`
+3. Sign in, set up two-step sign-in, then in **Admin**:
+   set the office location (stand in the classroom and press
+   "Use this device's current location"), give Miriam and the System Support
+   facilitator the facilitator role and their class, give Zamani the manager
+   role, then approve students and assign their classes as they sign up.
+
+## Free-plan housekeeping
+
+- Supabase pauses a free project after 7 days without activity, and keeps no
+  backups. Add a daily keep-alive and a weekly `pg_dump` (GitHub Actions)
+  before the holidays.
+- The old static check-in app is kept in `legacy-static/` for reference only.

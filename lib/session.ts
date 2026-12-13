@@ -27,6 +27,9 @@ export async function getViewer(opts: { skipPrivacyCheck?: boolean } = {}): Prom
     supabase.auth.mfa.getAuthenticatorAssuranceLevel(),
   ]);
 
+  // after an admin set a temporary password
+  if ((profile as Profile | null)?.must_change_password) redirect("/reset-password?temporary=1");
+
   if (!opts.skipPrivacyCheck && profile && (profile as Profile).privacy_version !== PRIVACY_VERSION) {
     redirect("/privacy/accept");
   }

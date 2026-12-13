@@ -53,7 +53,8 @@ Authentication → Sign In / Providers → Email, **Confirm email** is off, so
 students are signed in as soon as they create an account and the super
 admin's approval is the check. Password-reset emails only reach addresses
 Supabase's built-in mailer allows, so students who forget their password
-ask the super admin, who resets it in Supabase → Authentication → Users.
+ask the super admin, who presses **Reset password** for them in Admin
+(Students → Edit, or the Staff tab) and gives them the temporary password.
 To turn email on later, add a verified domain in Resend, set it as custom
 SMTP in Supabase, and switch **Confirm email** back on.
 

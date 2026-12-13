@@ -13,6 +13,7 @@ export interface Profile {
   created_at: string;
   privacy_version: string | null;
   privacy_accepted_at: string | null;
+  must_change_password: boolean;
 }
 
 export interface ClassRow {

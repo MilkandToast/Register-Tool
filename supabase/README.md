@@ -13,6 +13,7 @@ Supabase dashboard; add a new migration instead.
 | `20261213160400_signatures_storage_realtime_seed.sql` | Private signature bucket, live updates, the two classes and the settings row |
 | `20261213180000_deactivation_and_stale_registers.sql` | Deactivated or pending accounts lose staff powers; a register can only be signed on its own day, and a forgotten one is closed when the next is opened or by the nightly 23:59 job (pg_cron) |
 | `20261213190000_class_code_and_privacy.sql` | 4-digit classroom code per register (changes every 10 minutes, 10 wrong tries lock a student until unlocked); location optional via `require_location`; privacy policy acceptance |
+| `20261213200000_admin_password_reset.sql` | Super admin gives a student or non-admin staff member a temporary password (no email needed); they must choose their own at next sign-in |
 
 ## Rules the database enforces
 
@@ -49,7 +50,7 @@ Supabase dashboard; add a new migration instead.
 
 ## Tests
 
-`tests/access_control.sql` runs 102 checks as real database roles (anon,
+`tests/access_control.sql` runs 111 checks as real database roles (anon,
 each student, each facilitator, manager, super admin). On plain PostgreSQL:
 
 ```sh

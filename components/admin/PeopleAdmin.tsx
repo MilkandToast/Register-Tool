@@ -1,6 +1,7 @@
 "use client";
 
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
+import { ResetPassword } from "@/components/admin/ResetPassword";
 import { StatusPill } from "@/components/StatusPill";
 import { formatDate, formatDateTime, formatTime, isValidCellphone, normaliseCellphone } from "@/lib/format";
 import { createClient } from "@/lib/supabase/client";
@@ -292,6 +293,11 @@ export function PeopleAdmin({
                         </button>
                       )
                     )}
+                    {isSuper && p.id !== selfId && !p.roles.includes("super_admin") && (
+                      <div className="mt-2">
+                        <ResetPassword userId={p.id} name={p.first_name || p.email} />
+                      </div>
+                    )}
                   </td>
                 </tr>
               ),
@@ -358,6 +364,7 @@ function EditStudent({
         ) : (
           <button type="button" className="btn-secondary" onClick={() => onStatus("active", f.reason.trim() || "Reactivated by admin")}>Reactivate account</button>
         )}
+        <ResetPassword userId={person.id} name={person.first_name || person.email} />
       </div>
       <p className="text-xs text-slate-500">Deactivated students cannot sign, but all their past attendance stays on record. Joined {formatDateTime(person.created_at)}.</p>
     </form>

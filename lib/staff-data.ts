@@ -11,6 +11,8 @@ export interface RosterRow {
   entry: Entry | null;
   distance: number | null;
   accuracy: number | null;
+  locationResult: string | null;
+  codeFailures: number;
 }
 
 // Students currently in the class, merged with this session's entries.
@@ -20,10 +22,12 @@ export async function loadRoster(
   supabase: SupabaseClient,
   session: Session,
 ): Promise<RosterRow[]> {
-  const [{ data: entries, error: entriesError }, { data: checks }] = await Promise.all([
+  const [{ data: entries, error: entriesError }, { data: checks }, { data: attempts }] = await Promise.all([
     supabase.from("attendance_entries").select("*").eq("session_id", session.id),
-    supabase.from("location_checks").select("id, distance_m, accuracy_m").eq("session_id", session.id).eq("result", "inside"),
+    supabase.from("location_checks").select("id, distance_m, accuracy_m, result").eq("session_id", session.id),
+    supabase.from("code_attempts").select("student_id, failures").eq("session_id", session.id),
   ]);
+  const failuresByStudent = new Map((attempts ?? []).map((a) => [a.student_id as string, a.failures as number]));
   if (entriesError) throw entriesError;
   const checkById = new Map((checks ?? []).map((c) => [c.id as string, c]));
   const byStudent = new Map((entries as Entry[]).map((e) => [e.student_id, e]));
@@ -50,6 +54,8 @@ export async function loadRoster(
         entry,
         distance: (check?.distance_m as number | null) ?? null,
         accuracy: (check?.accuracy_m as number | null) ?? null,
+        locationResult: (check?.result as string | null) ?? null,
+        codeFailures: failuresByStudent.get(p.id) ?? 0,
       });
     }
   }
@@ -64,6 +70,8 @@ export async function loadRoster(
       entry: e,
       distance: (check?.distance_m as number | null) ?? null,
       accuracy: (check?.accuracy_m as number | null) ?? null,
+      locationResult: (check?.result as string | null) ?? null,
+      codeFailures: failuresByStudent.get(e.student_id) ?? 0,
     });
   }
   return rows.sort(

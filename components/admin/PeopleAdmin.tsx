@@ -38,6 +38,7 @@ export function PeopleAdmin({
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [addEmail, setAddEmail] = useState("");
+  const [addRole, setAddRole] = useState<AppRole>("facilitator");
   const [confirmDeactivate, setConfirmDeactivate] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -83,7 +84,12 @@ export function PeopleAdmin({
     e.preventDefault();
     const p = people.find((x) => x.email.toLowerCase() === addEmail.trim().toLowerCase());
     if (!p) return setError("No account with that email. Ask them to create an account first, then add them here.");
-    await run(() => supabase.rpc("set_role", { p_user_id: p.id, p_role: "facilitator", p_granted: true, p_reason: "Added as staff" }), `${p.email} is now a facilitator. Give them a class below.`);
+    await run(
+      () => supabase.rpc("set_role", { p_user_id: p.id, p_role: addRole, p_granted: true, p_reason: `Added as ${ROLE_LABEL[addRole]}` }),
+      addRole === "facilitator"
+        ? `${p.email} is now a facilitator. Give them a class below.`
+        : `${p.email} is now a ${ROLE_LABEL[addRole].toLowerCase()}. They set up two-step sign-in the next time they log in.`,
+    );
     setAddEmail("");
   }
 
@@ -108,8 +114,16 @@ export function PeopleAdmin({
         {mode === "staff" && isSuper && (
           <form onSubmit={addStaff} className="flex min-w-72 flex-1 items-end gap-2">
             <div className="flex-1">
-              <label className="label" htmlFor="add">Add staff by account email</label>
+              <label className="label" htmlFor="add">Add staff or admin by account email</label>
               <input id="add" type="email" className="input" value={addEmail} onChange={(e) => setAddEmail(e.target.value)} />
+            </div>
+            <div>
+              <label className="label" htmlFor="add-role">As</label>
+              <select id="add-role" className="input" value={addRole} onChange={(e) => setAddRole(e.target.value as AppRole)}>
+                <option value="facilitator">Facilitator</option>
+                <option value="manager">Manager (read only)</option>
+                <option value="super_admin">Super admin</option>
+              </select>
             </div>
             <button className="btn-primary">Add</button>
           </form>

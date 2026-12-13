@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { ClassCode } from "@/components/ClassCode";
 import { RosterTable } from "@/components/RosterTable";
 import { formatDate, formatTime, todayLocal } from "@/lib/format";
 import { loadRoster, type RosterRow } from "@/lib/staff-data";
@@ -163,6 +164,7 @@ export function StaffDashboard({ classes, manageable }: { classes: ClassRow[]; m
                 ))}
             </div>
           </div>
+          {session.session_date === todayLocal() && <ClassCode sessionId={session.id} className={cls?.name ?? ""} />}
           {session.session_date < todayLocal() && (
             <p className="alert-error">
               This register was opened on {formatDate(session.session_date)} and was never closed. Students can no longer sign it.

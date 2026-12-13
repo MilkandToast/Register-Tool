@@ -7,6 +7,12 @@ import { formatTime } from "@/lib/format";
 import type { RosterRow } from "@/lib/staff-data";
 import { createClient } from "@/lib/supabase/client";
 
+const LOCATION_LABEL: Record<string, string> = {
+  unavailable: "no location (PC?)",
+  low_accuracy: "location inaccurate",
+  not_configured: "office not set",
+};
+
 export function RosterTable({
   rows,
   sessionId,
@@ -25,6 +31,11 @@ export function RosterTable({
     if (!row.entry?.signature_path) return;
     const { data } = await createClient().storage.from("signatures").createSignedUrl(row.entry.signature_path, 60);
     if (data) setSignatureUrl({ id: row.studentId, url: data.signedUrl });
+  }
+
+  async function unlock(row: RosterRow) {
+    const { error } = await createClient().rpc("reset_code_attempts", { p_session_id: sessionId, p_student_id: row.studentId });
+    if (!error) onChanged();
   }
 
   if (rows.length === 0) {
@@ -55,9 +66,21 @@ export function RosterTable({
                 <td className="tabular-nums">{formatTime(r.entry?.signed_at)}</td>
                 <td><StatusPill status={r.entry?.status ?? "none"} late={r.entry?.is_late} /></td>
                 <td className="hidden text-xs text-slate-500 md:table-cell">
-                  {r.distance != null ? `${Math.round(r.distance)} m (±${Math.round(r.accuracy ?? 0)} m)` : ""}
+                  {r.distance != null
+                    ? `${Math.round(r.distance)} m (±${Math.round(r.accuracy ?? 0)} m)${r.locationResult === "outside" ? " · outside" : ""}`
+                    : r.entry?.status === "signed" && r.locationResult
+                      ? LOCATION_LABEL[r.locationResult] ?? ""
+                      : ""}
                 </td>
                 <td className="whitespace-nowrap text-right">
+                  {!r.entry && r.codeFailures >= 10 && (
+                    <span className="mr-3 text-sm text-red-700">
+                      Locked (wrong codes)
+                      {canCorrect && (
+                        <button className="ml-2 text-brand-600 hover:underline" onClick={() => unlock(r)}>Unlock</button>
+                      )}
+                    </span>
+                  )}
                   {r.entry?.signature_path && (
                     <button className="mr-3 text-sm text-brand-600 hover:underline" onClick={() => showSignature(r)}>Signature</button>
                   )}

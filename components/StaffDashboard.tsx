@@ -163,6 +163,12 @@ export function StaffDashboard({ classes, manageable }: { classes: ClassRow[]; m
                 ))}
             </div>
           </div>
+          {session.session_date < todayLocal() && (
+            <p className="alert-error">
+              This register was opened on {formatDate(session.session_date)} and was never closed. Students can no longer sign it.
+              {canManage ? " Close it now to mark absences, then open today's register." : " The facilitator or super admin needs to close it."}
+            </p>
+          )}
           {confirmClose && (
             <p className="alert-info">Closing stops all signing. Students who have not signed will be marked absent.</p>
           )}

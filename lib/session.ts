@@ -24,11 +24,16 @@ export async function getViewer(): Promise<Viewer> {
     supabase.auth.mfa.getAuthenticatorAssuranceLevel(),
   ]);
 
+  const allRoles = (roles ?? []).map((r) => r.role as AppRole);
+  // Staff powers need an active account (the database enforces the same).
+  // A pending or deactivated staff member is treated as a plain user, and
+  // the student page explains the account status.
+  const active = (profile as Profile | null)?.status === "active";
   return {
     userId: user.id,
     email: user.email ?? "",
     profile: (profile as Profile | null) ?? null,
-    roles: (roles ?? []).map((r) => r.role as AppRole),
+    roles: active ? allRoles : allRoles.filter((r) => r === "student"),
     aal: aal?.currentLevel ?? null,
   };
 }

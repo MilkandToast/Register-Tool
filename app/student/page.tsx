@@ -2,7 +2,7 @@ import { AppShell } from "@/components/AppShell";
 import { SignRegister } from "@/components/SignRegister";
 import { SessionWatcher } from "@/components/SessionWatcher";
 import { StatusPill } from "@/components/StatusPill";
-import { formatDate, formatTime } from "@/lib/format";
+import { formatDate, formatTime, todayLocal } from "@/lib/format";
 import { getViewer } from "@/lib/session";
 import { createClient } from "@/lib/supabase/server";
 import type { ClassRow, Entry, Session } from "@/lib/types";
@@ -28,7 +28,9 @@ export default async function StudentPage() {
       .eq("class_id", cls.id)
       .eq("status", "open")
       .maybeSingle();
-    openSession = (data as Session | null) ?? null;
+    // a register left open from an earlier day cannot be signed
+    const s = (data as Session | null) ?? null;
+    openSession = s && s.session_date === todayLocal() ? s : null;
   }
 
   const { data: entriesData } = await supabase
@@ -74,6 +76,15 @@ export default async function StudentPage() {
         <p className="mt-1 text-sm text-slate-600">{cls.name} · {formatDate(openSession.session_date)}</p>
         <p className="mt-3 text-3xl font-semibold tabular-nums">{formatTime(signedThisSession.signed_at)}</p>
         <p className="text-xs text-slate-500">Recorded by the server, South African time</p>
+      </div>
+    );
+  } else if (signedThisSession) {
+    body = (
+      <div className="card text-center">
+        <p className="text-lg font-semibold">Your attendance for today is recorded</p>
+        <p className="mt-1 text-sm text-slate-600">{cls.name} · {formatDate(openSession.session_date)}</p>
+        <div className="mt-3"><StatusPill status={signedThisSession.status} late={signedThisSession.is_late} /></div>
+        <p className="mt-2 text-xs text-slate-500">Your facilitator updated this entry. Speak to them if it is wrong.</p>
       </div>
     );
   } else {

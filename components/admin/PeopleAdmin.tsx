@@ -38,6 +38,7 @@ export function PeopleAdmin({
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [addEmail, setAddEmail] = useState("");
+  const [confirmDeactivate, setConfirmDeactivate] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     const [profiles, roles, memberships, access] = await Promise.all([
@@ -129,7 +130,7 @@ export function PeopleAdmin({
             {mode === "students" ? (
               <tr><th>Name</th><th>Employee no.</th><th>Cellphone</th><th>Status</th><th>Class</th><th></th></tr>
             ) : (
-              <tr><th>Name</th><th>Email</th><th>Roles</th><th>Runs classes</th></tr>
+              <tr><th>Name</th><th>Email</th><th>Roles</th><th>Runs classes</th><th>Account</th></tr>
             )}
           </thead>
           <tbody>
@@ -244,6 +245,38 @@ export function PeopleAdmin({
                       </div>
                     ) : (
                       <span className="text-slate-400">—</span>
+                    )}
+                  </td>
+                  <td className="whitespace-nowrap text-sm">
+                    <span className={`pill ${p.status === "active" ? "bg-emerald-100 text-emerald-800" : p.status === "pending" ? "bg-amber-100 text-amber-800" : "bg-slate-200 text-slate-700"}`}>
+                      {p.status === "pending" ? "Waiting" : p.status === "active" ? "Active" : "Deactivated"}
+                    </span>
+                    {isSuper && p.id !== selfId && (
+                      p.status === "active" ? (
+                        confirmDeactivate === p.id ? (
+                          <span className="ml-3">
+                            <button
+                              className="text-red-700 hover:underline"
+                              onClick={async () => {
+                                setConfirmDeactivate(null);
+                                await run(() => supabase.rpc("set_account_status", { p_user_id: p.id, p_status: "deactivated", p_reason: "Staff access removed" }), `${p.first_name || p.email} is deactivated and can no longer use staff pages.`);
+                              }}
+                            >
+                              Yes, deactivate
+                            </button>
+                            <button className="ml-2 text-slate-500 hover:underline" onClick={() => setConfirmDeactivate(null)}>Cancel</button>
+                          </span>
+                        ) : (
+                          <button className="ml-3 text-brand-600 hover:underline" onClick={() => setConfirmDeactivate(p.id)}>Deactivate</button>
+                        )
+                      ) : (
+                        <button
+                          className="ml-3 text-brand-600 hover:underline"
+                          onClick={() => run(() => supabase.rpc("set_account_status", { p_user_id: p.id, p_status: "active", p_reason: "Staff access restored" }), `${p.first_name || p.email} is active again.`)}
+                        >
+                          Activate
+                        </button>
+                      )
                     )}
                   </td>
                 </tr>

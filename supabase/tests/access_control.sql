@@ -348,5 +348,96 @@ reset role;
 select tests.throws($$delete from public.profiles where id = tests.id('stu.sys')$$,
   'even the database owner cannot delete a student who has attendance history', '%foreign key%');
 
+-- ---------- 7. Deactivated staff lose their powers ----------
+
+select tests.login('super');
+set role authenticated;
+select public.set_account_status(tests.id('fac.sys'), 'deactivated', 'left TCM');
+select public.set_account_status(tests.id('manager'), 'deactivated', 'left TCM');
+reset role;
+
+select tests.login('fac.sys');
+set role authenticated;
+select tests.throws($$select public.open_session((select id from public.classes where code = 'SYS'))$$,
+  'deactivated facilitator cannot open a register', '%cannot open%');
+select tests.ok(tests.count('select 1 from public.attendance_entries') = 0,
+  'deactivated facilitator can no longer read their class''s attendance');
+select tests.ok(tests.count($$select 1 from storage.objects where bucket_id = 'signatures'$$) = 0,
+  'deactivated facilitator can no longer read signatures');
+reset role;
+
+select tests.login('manager');
+set role authenticated;
+select tests.ok(tests.count('select 1 from public.audit_logs') = 0,
+  'deactivated manager can no longer read the audit log');
+select tests.ok(tests.count('select 1 from public.attendance_entries') = 0,
+  'deactivated manager can no longer read attendance');
+reset role;
+
+select tests.login('super');
+set role authenticated;
+select public.set_account_status(tests.id('fac.sys'), 'active', 'back at TCM');
+-- giving a staff role to an account waiting for approval activates it
+select public.set_role(tests.id('stu.pending'), 'facilitator', true, 'new facilitator');
+select tests.ok((select status from public.profiles where id = tests.id('stu.pending')) = 'active',
+  'giving a staff role to a pending account activates it');
+select public.set_role(tests.id('stu.pending'), 'facilitator', false, 'undo');
+reset role;
+
+-- ---------- 8. A register belongs to one day ----------
+
+select tests.login('fac.sys');
+set role authenticated;
+create temp table old_session as
+  select * from public.open_session((select id from public.classes where code = 'SYS'), 'Forgotten');
+reset role;
+grant select on old_session to authenticated;
+-- pretend it was opened yesterday and never closed
+update public.attendance_sessions set session_date = session_date - 1
+ where id = (select id from old_session);
+
+select tests.login('stu.sys2');
+set role authenticated;
+select tests.throws($$insert into storage.objects (bucket_id, name)
+  values ('signatures', (select id from old_session)::text || '/' || tests.id('stu.sys2')::text || '.png')$$,
+  'student cannot upload a signature for yesterday''s open register', '%row-level security%');
+reset role;
+-- even with a signature in place, signing is refused
+insert into storage.objects (bucket_id, name)
+  values ('signatures', (select id from old_session)::text || '/' || tests.id('stu.sys2')::text || '.png');
+select tests.login('stu.sys2');
+set role authenticated;
+select tests.throws($$select public.sign_attendance((select id from old_session), -26.0003, 28.0003, 20)$$,
+  'student cannot sign a register left open from an earlier day', '%earlier day%');
+reset role;
+
+select tests.login('fac.sys');
+set role authenticated;
+create temp table new_session as
+  select * from public.open_session((select id from public.classes where code = 'SYS'), 'Today');
+select tests.ok(true, 'opening today''s register is not blocked by yesterday''s forgotten one');
+reset role;
+grant select on new_session to authenticated;
+select tests.ok((select status from public.attendance_sessions where id = (select id from old_session)) = 'closed',
+  'the forgotten register is closed automatically');
+select tests.ok((select count(*) from public.attendance_entries
+                  where session_id = (select id from old_session) and status = 'absent') >= 1,
+  'closing the forgotten register marks absences');
+select tests.ok(exists (select 1 from public.audit_logs where action = 'close_stale_session'),
+  'the automatic close is in the audit log');
+
+select tests.ok(private.close_stale_sessions() >= 1, 'nightly job closes registers left open');
+select tests.ok(not exists (select 1 from public.attendance_sessions where status = 'open'),
+  'no register is left open after the nightly job');
+select tests.ok((select status from public.attendance_sessions where id = (select id from new_session)) = 'closed'
+  and (select closed_by from public.attendance_sessions where id = (select id from new_session)) is null,
+  'nightly close is recorded with no staff member as closer');
+
+select tests.login('stu.sys2');
+set role authenticated;
+select tests.throws($$select private.close_stale_sessions()$$,
+  'nobody can run the nightly close through the API', '%permission denied%');
+reset role;
+
 \o
 \echo 'All access-control tests passed.'

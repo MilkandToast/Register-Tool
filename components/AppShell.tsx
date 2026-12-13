@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { Viewer } from "@/lib/session";
+import { IdleLogout } from "./IdleLogout";
 
 interface NavItem {
   href: string;
@@ -34,6 +35,7 @@ export function AppShell({
     : viewer.email;
   return (
     <div className="flex min-h-full flex-col">
+      <IdleLogout />
       <header className="bg-brand-900 text-white">
         <div className={`mx-auto flex items-center justify-between gap-4 px-4 py-3 ${wide ? "max-w-6xl" : "max-w-3xl"}`}>
           <Link href="/" className="font-semibold tracking-tight">

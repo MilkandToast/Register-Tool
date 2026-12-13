@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { AuthCard } from "@/components/AppShell";
 import { createClient } from "@/lib/supabase/client";
+import { markActive } from "@/lib/idle";
 
 function LoginForm() {
   const router = useRouter();
@@ -12,6 +13,7 @@ function LoginForm() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState(params.get("error") === "link" ? "That link has expired or was already used. Please try again." : "");
+  const timedOut = params.get("timeout") === "1";
   const [busy, setBusy] = useState(false);
 
   async function onSubmit(e: React.FormEvent) {
@@ -29,12 +31,14 @@ function LoginForm() {
       setBusy(false);
       return;
     }
+    markActive();
     router.replace("/");
     router.refresh();
   }
 
   return (
     <form onSubmit={onSubmit} className="space-y-4">
+      {timedOut && !error && <p className="alert-info">You were logged out after 5 minutes with no activity. Please log in again.</p>}
       {error && <p className="alert-error" role="alert">{error}</p>}
       <div>
         <label className="label" htmlFor="email">Email</label>

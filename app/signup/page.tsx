@@ -7,6 +7,7 @@ import { AuthCard } from "@/components/AppShell";
 import { isValidCellphone, normaliseCellphone } from "@/lib/format";
 import { PRIVACY_VERSION } from "@/lib/privacy";
 import { createClient } from "@/lib/supabase/client";
+import { markActive } from "@/lib/idle";
 
 export default function SignupPage() {
   const router = useRouter();
@@ -69,6 +70,7 @@ export default function SignupPage() {
     // With email confirmation off in Supabase, sign-up signs the student in
     // straight away; otherwise they confirm by email first.
     if (data.session) {
+      markActive();
       router.replace("/");
       router.refresh();
       return;

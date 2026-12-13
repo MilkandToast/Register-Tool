@@ -576,5 +576,33 @@ select tests.ok(not (select must_change_password from public.profiles where id =
   'the student clears the flag after choosing a password');
 reset role;
 
+-- ---------- 11. Super admin deletes a student ----------
+
+select tests.login('fac.tech');
+set role authenticated;
+select tests.throws($$select public.admin_delete_student(tests.id('stu.tech'))$$,
+  'facilitator cannot delete a student', '%super administrator%');
+reset role;
+
+select tests.login('super');
+set role authenticated;
+select tests.throws($$select public.admin_delete_student(auth.uid())$$,
+  'super admin cannot delete their own account', '%your own account%');
+select tests.throws($$select public.admin_delete_student(tests.id('fac.tech'))$$,
+  'a staff account cannot be deleted while it has staff roles', '%staff roles%');
+create temp table deleted_paths as select public.admin_delete_student(tests.id('stu.tech'), 'test account') as paths;
+reset role;
+
+select tests.ok((select cardinality(paths) >= 1 from deleted_paths),
+  'deleting returns the signature images to remove');
+select tests.ok(not exists (select 1 from auth.users where id = tests.id('stu.tech'))
+  and not exists (select 1 from public.profiles where id = tests.id('stu.tech'))
+  and not exists (select 1 from public.attendance_entries where student_id = tests.id('stu.tech'))
+  and not exists (select 1 from public.location_checks where student_id = tests.id('stu.tech'))
+  and not exists (select 1 from public.class_memberships where student_id = tests.id('stu.tech')),
+  'the student''s account and attendance records are gone');
+select tests.ok(exists (select 1 from public.audit_logs where action = 'delete_student'),
+  'the deletion is audited');
+
 \o
 \echo 'All access-control tests passed.'

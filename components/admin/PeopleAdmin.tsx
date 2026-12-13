@@ -2,6 +2,7 @@
 
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { ResetPassword } from "@/components/admin/ResetPassword";
+import { DeleteStudent } from "@/components/admin/DeleteStudent";
 import { StatusPill } from "@/components/StatusPill";
 import { formatDate, formatDateTime, formatTime, isValidCellphone, normaliseCellphone } from "@/lib/format";
 import { createClient } from "@/lib/supabase/client";
@@ -365,6 +366,7 @@ function EditStudent({
           <button type="button" className="btn-secondary" onClick={() => onStatus("active", f.reason.trim() || "Reactivated by admin")}>Reactivate account</button>
         )}
         <ResetPassword userId={person.id} name={person.first_name || person.email} />
+        <DeleteStudent userId={person.id} name={`${person.first_name} ${person.surname}`.trim() || person.email} onDeleted={onSaved} />
       </div>
       <p className="text-xs text-slate-500">Deactivated students cannot sign, but all their past attendance stays on record. Joined {formatDateTime(person.created_at)}.</p>
     </form>

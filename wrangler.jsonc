@@ -1,7 +1,7 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "main": ".open-next/worker.js",
-  "name": "tcm-attendance",
+  "name": "register-tool",
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   "assets": {
@@ -9,7 +9,7 @@
     "binding": "ASSETS"
   },
   "services": [
-    { "binding": "WORKER_SELF_REFERENCE", "service": "tcm-attendance" }
+    { "binding": "WORKER_SELF_REFERENCE", "service": "register-tool" }
   ],
   // Public values only. Set the same two in the Cloudflare dashboard too.
   "vars": {

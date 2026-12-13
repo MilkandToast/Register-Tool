@@ -40,7 +40,7 @@ Checks: `npm run lint`, `npm run typecheck`, `npm test`, `npm run build`.
 ## Deploy to Cloudflare (free)
 
 1. `npx wrangler login` (once).
-2. `npm run cf:deploy`. The Worker is called `tcm-attendance`; the two public
+2. `npm run cf:deploy`. The Worker is called `register-tool` (it must match the Worker name in Cloudflare); the two public
    Supabase values are in `wrangler.jsonc`.
 3. In Supabase > Authentication > URL Configuration, set the Site URL to the
    Worker's address and add `https://<that address>/auth/confirm` to the

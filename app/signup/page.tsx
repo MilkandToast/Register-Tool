@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { AuthCard } from "@/components/AppShell";
 import { isValidCellphone, normaliseCellphone } from "@/lib/format";
@@ -8,6 +9,7 @@ import { PRIVACY_VERSION } from "@/lib/privacy";
 import { createClient } from "@/lib/supabase/client";
 
 export default function SignupPage() {
+  const router = useRouter();
   const [form, setForm] = useState({
     firstName: "",
     surname: "",
@@ -40,7 +42,7 @@ export default function SignupPage() {
 
     setBusy(true);
     const supabase = createClient();
-    const { error } = await supabase.auth.signUp({
+    const { data, error } = await supabase.auth.signUp({
       email: form.email.trim(),
       password: form.password,
       options: {
@@ -62,6 +64,13 @@ export default function SignupPage() {
       } else {
         setError(error.message);
       }
+      return;
+    }
+    // With email confirmation off in Supabase, sign-up signs the student in
+    // straight away; otherwise they confirm by email first.
+    if (data.session) {
+      router.replace("/");
+      router.refresh();
       return;
     }
     setDone(true);

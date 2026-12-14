@@ -1,0 +1,214 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { downloadBytes } from "@/lib/exports";
+import { formatDate, todayLocal } from "@/lib/format";
+import {
+  ABSENCE_FLAG,
+  buildInternReportXlsx,
+  buildReport,
+  dayHeading,
+  filterInterns,
+  monthOf,
+  weekOf,
+  type Mark,
+  type Period,
+  type ReportIntern,
+} from "@/lib/intern-report";
+import { createClient } from "@/lib/supabase/client";
+import type { Profile, Region } from "@/lib/types";
+
+type View = "today" | "week" | "month";
+const XLSX_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+
+const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+const saDate = (iso: string) => new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Johannesburg" }).format(new Date(iso));
+
+function MarkPill({ mark, today }: { mark: Mark; today?: boolean }) {
+  if (mark === "present") return <span className="pill bg-emerald-100 text-emerald-800">Present</span>;
+  if (mark === "absent") return today ? <span className="pill bg-amber-100 text-amber-800">Not signed yet</span> : <span className="pill bg-red-100 text-red-800">Absent</span>;
+  return <span className="text-slate-300">–</span>;
+}
+
+// Admin > Intern reports: who signed today, a week or a month, by region,
+// location, department or mentor, with Excel exports. Super admin and
+// manager only (the database only shows interns to them).
+export function InternReports() {
+  const supabase = useMemo(() => createClient(), []);
+  const [view, setView] = useState<View>("today");
+  const [day, setDay] = useState(todayLocal());
+  const [region, setRegion] = useState("all");
+  const [text, setText] = useState("");
+  const [interns, setInterns] = useState<ReportIntern[] | null>(null);
+  const [regions, setRegions] = useState<Region[]>([]);
+  const [signed, setSigned] = useState<Map<string, Set<string>>>(new Map());
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const today = todayLocal();
+
+  const period: Period = useMemo(
+    () => (view === "today" ? { from: day, to: day, days: [day] } : view === "week" ? weekOf(day) : monthOf(day)),
+    [view, day],
+  );
+
+  // the intern list changes rarely: load it once
+  useEffect(() => {
+    Promise.all([
+      supabase
+        .from("profiles")
+        .select("id, first_name, surname, employee_number, region_id, work_location, department, mentor_name, created_at, status")
+        .eq("participant_type", "intern")
+        .in("status", ["active", "deactivated"]),
+      supabase.from("regions").select("*").order("sort_order"),
+    ]).then(([p, r]) => {
+      if (p.error || r.error) return setError((p.error ?? r.error)!.message);
+      const regs = r.data as Region[];
+      const byId = new Map(regs.map((x) => [x.id, x]));
+      setRegions(regs);
+      setInterns(
+        (p.data as Profile[]).map((x) => ({
+          id: x.id,
+          firstName: x.first_name,
+          surname: x.surname,
+          employeeNumber: x.employee_number,
+          region: (x.region_id && byId.get(x.region_id)?.name) || "No region",
+          regionOrder: (x.region_id && byId.get(x.region_id)?.sort_order) || 999,
+          workLocation: x.work_location ?? "",
+          department: x.department ?? "",
+          mentorName: x.mentor_name ?? "",
+          joined: saDate(x.created_at),
+          active: x.status === "active",
+        })),
+      );
+    });
+  }, [supabase]);
+
+  // only the signed days in the period are fetched
+  const loadDays = useCallback(async () => {
+    setLoading(true);
+    const { data, error } = await supabase.from("intern_days").select("intern_id, day").gte("day", period.from).lte("day", period.to);
+    setLoading(false);
+    if (error) return setError(error.message);
+    const m = new Map<string, Set<string>>();
+    for (const r of (data ?? []) as { intern_id: string; day: string }[]) {
+      if (!m.has(r.intern_id)) m.set(r.intern_id, new Set());
+      m.get(r.intern_id)!.add(r.day);
+    }
+    setSigned(m);
+  }, [supabase, period.from, period.to]);
+
+  useEffect(() => {
+    loadDays();
+  }, [loadDays]);
+
+  const rows = useMemo(
+    () => buildReport(filterInterns(interns ?? [], { region, text }), signed, period.days, today, view === "month" ? ABSENCE_FLAG : Infinity),
+    [interns, region, text, signed, period.days, today, view],
+  );
+  const presentCount = rows.filter((r) => r.present > 0).length;
+  const flagged = rows.filter((r) => r.flagged).length;
+  const shownDays = view === "week" ? period.days : [];
+
+  async function exportExcel() {
+    const where = region === "all" ? "all regions" : region;
+    const label = view === "today" ? formatDate(day) : view === "week" ? `week of ${formatDate(period.from)}` : new Intl.DateTimeFormat("en-ZA", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${period.from}T00:00:00Z`));
+    const bytes = await buildInternReportXlsx({
+      title: `Intern attendance, ${label}, ${where}${text.trim() ? ` (filter: ${text.trim()})` : ""}`,
+      days: period.days,
+      rows,
+      monthly: view === "month",
+    });
+    const name = `interns-${view === "today" ? "day" : view}-${view === "month" ? period.from.slice(0, 7) : period.from}-${slug(region === "all" ? "all-regions" : region)}.xlsx`;
+    downloadBytes(bytes, name, XLSX_TYPE);
+  }
+
+  return (
+    <div className="space-y-3">
+      <div className="card flex flex-wrap items-end gap-3">
+        <div className="flex gap-1 rounded-lg bg-slate-200 p-1">
+          {(["today", "week", "month"] as View[]).map((v) => (
+            <button key={v} onClick={() => setView(v)} className={`rounded-md px-3 py-1.5 text-sm font-medium capitalize ${view === v ? "bg-white shadow-sm" : "text-slate-600"}`}>
+              {v === "today" ? "Day" : v}
+            </button>
+          ))}
+        </div>
+        <div>
+          <label className="label" htmlFor="rep-day">{view === "today" ? "Day" : view === "week" ? "Any day in the week" : "Any day in the month"}</label>
+          <input id="rep-day" type="date" className="input" value={day} max={today} onChange={(e) => e.target.value && setDay(e.target.value)} />
+        </div>
+        <div>
+          <label className="label" htmlFor="rep-region">Region</label>
+          <select id="rep-region" className="input" value={region} onChange={(e) => setRegion(e.target.value)}>
+            <option value="all">All regions (national)</option>
+            {regions.map((r) => <option key={r.id} value={r.name}>{r.name}</option>)}
+          </select>
+        </div>
+        <div className="min-w-48 flex-1">
+          <label className="label" htmlFor="rep-text">Location, department or mentor</label>
+          <input id="rep-text" className="input" placeholder="e.g. East London, Field Support, Jane Doe" value={text} onChange={(e) => setText(e.target.value)} />
+        </div>
+        <button className="btn-secondary" disabled={!rows.length} onClick={exportExcel}>Excel</button>
+      </div>
+
+      {error && <p className="alert-error">{error}</p>}
+
+      <div className="flex flex-wrap gap-2 text-sm">
+        <span className="pill bg-slate-100 text-slate-700">{rows.length} interns</span>
+        {view === "today" ? (
+          <>
+            <span className="pill bg-emerald-100 text-emerald-800">{presentCount} present</span>
+            <span className="pill bg-red-100 text-red-800">{rows.filter((r) => r.absent > 0).length} {day === today ? "not signed yet" : "absent"}</span>
+          </>
+        ) : (
+          <span className="text-slate-600">{formatDate(period.from)} to {formatDate(period.to)}</span>
+        )}
+        {view === "month" && flagged > 0 && (
+          <span className="pill bg-red-100 text-red-800">{flagged} with {ABSENCE_FLAG}+ absences (listed first)</span>
+        )}
+        {loading && <span className="text-slate-500">Loading...</span>}
+      </div>
+
+      <div className="card overflow-x-auto p-0">
+        <table className="table">
+          <thead>
+            <tr>
+              <th>Name</th><th>MAN no.</th><th>Region</th><th>Location</th><th>Department</th><th>Manager or mentor</th>
+              {view === "today" && <th>Status</th>}
+              {shownDays.map((d) => <th key={d} className="whitespace-nowrap">{dayHeading(d)}</th>)}
+              {view !== "today" && <><th>Present</th><th>Absent</th></>}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.intern.id} className={r.flagged ? "bg-red-50" : ""}>
+                <td>
+                  <div className="font-medium">{r.intern.firstName} {r.intern.surname}</div>
+                  {!r.intern.active && <div className="text-xs text-slate-500">Deactivated</div>}
+                  {r.flagged && <div className="text-xs font-medium text-red-700">{r.absent} absences this month</div>}
+                </td>
+                <td className="tabular-nums">{r.intern.employeeNumber}</td>
+                <td>{r.intern.region}</td>
+                <td>{r.intern.workLocation}</td>
+                <td>{r.intern.department}</td>
+                <td>{r.intern.mentorName}</td>
+                {view === "today" && <td><MarkPill mark={r.marks[0]} today={day === today} /></td>}
+                {view === "week" && r.marks.map((m, k) => <td key={k}><MarkPill mark={m} today={period.days[k] === today} /></td>)}
+                {view !== "today" && <><td className="tabular-nums">{r.present}</td><td className="tabular-nums">{r.absent}</td></>}
+              </tr>
+            ))}
+            {interns && rows.length === 0 && (
+              <tr><td colSpan={12} className="text-slate-600">No interns match.</td></tr>
+            )}
+            {!interns && !error && (
+              <tr><td colSpan={12} className="text-slate-600">Loading...</td></tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+      <p className="text-xs text-slate-500">
+        A weekday without a signature counts as absent from the day the intern joined. Weekends only show when someone signed.
+        Deactivated interns only appear for days they signed.
+      </p>
+    </div>
+  );
+}

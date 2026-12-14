@@ -2,13 +2,14 @@
 
 import { useState } from "react";
 import { AuditLog } from "@/components/admin/AuditLog";
+import { InternReports } from "@/components/admin/InternReports";
 import { InternsAdmin } from "@/components/admin/InternsAdmin";
 import { PeopleAdmin } from "@/components/admin/PeopleAdmin";
 import { SettingsAdmin } from "@/components/admin/SettingsAdmin";
 import { StorageMeter } from "@/components/admin/StorageMeter";
 import type { ClassRow } from "@/lib/types";
 
-const TABS = ["Students", "Interns", "Staff", "Settings", "Audit log"] as const;
+const TABS = ["Students", "Interns", "Intern reports", "Staff", "Settings", "Audit log"] as const;
 
 export function AdminPanel({ classes, isSuper, selfId }: { classes: ClassRow[]; isSuper: boolean; selfId: string }) {
   const [tab, setTab] = useState<(typeof TABS)[number]>("Students");
@@ -37,6 +38,7 @@ export function AdminPanel({ classes, isSuper, selfId }: { classes: ClassRow[]; 
         <div key={t} hidden={tab !== t}>
           {t === "Students" && <PeopleAdmin mode="students" classes={classes} isSuper={isSuper} selfId={selfId} />}
           {t === "Interns" && <InternsAdmin isSuper={isSuper} />}
+          {t === "Intern reports" && <InternReports />}
           {t === "Staff" && <PeopleAdmin mode="staff" classes={classes} isSuper={isSuper} selfId={selfId} />}
           {t === "Settings" && (
             <div className="space-y-4">

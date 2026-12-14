@@ -32,7 +32,7 @@ through a database function that checks who is calling.
 | Staff | `/mfa` | Two-step sign-in with an authenticator app (required for staff) |
 | Facilitator, super admin | `/staff` | Open/close the register, classroom code (projector view), live roster, corrections, unlock after wrong codes |
 | All staff | `/staff/history` | Past registers, search, PDF and Excel export, and the daily backup (every register of one day, plus the intern register by region for the manager and super admin) |
-| Manager (read-only), super admin | `/admin` | Approve students, assign classes; Interns tab (approve, edit, filter by region, history); add or deactivate staff and admins, geofence settings, storage meter, audit log |
+| Manager (read-only), super admin | `/admin` | Approve students, assign classes; Interns tab (approve, edit, filter by region, history, import the intake sheet as the roster); add or deactivate staff and admins, geofence settings, storage meter, audit log |
 
 ## Run it locally
 

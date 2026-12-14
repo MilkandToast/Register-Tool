@@ -17,6 +17,7 @@ Supabase dashboard; add a new migration instead.
 | `20261213210000_admin_delete_student.sql` | Super admin permanently deletes a student account and its attendance (test accounts, POPIA erasure requests) |
 | `20261214180000_delete_registers_and_entries.sql` | Super admin deletes a register or a single attendance record captured by mistake (soft delete: hidden everywhere, listed under Deleted items, restorable, audited) |
 | `20261214190000_storage_usage.sql` | Storage meter: how much of the free plan's file storage (signature images) and database the app uses; super admin and manager only |
+| `20261214220000_intern_roster.sql` | Intern roster: `intern_roster` (name, MAN number, TCM email(s), region, active/resigned; no ID or phone numbers), `import_intern_roster` (super admin), sign-up auto-approval when email and MAN number are on the roster |
 | `20261214210000_interns.sql` | Workplace interns: `regions`, intern fields on `profiles` (region, location, department, mentor name), `intern_days` (one signature a day), `sign_intern_day`, `update_intern_details`, intern signature storage rules; deleting an account also removes intern days |
 
 ## Rules the database enforces
@@ -45,6 +46,10 @@ Supabase dashboard; add a new migration instead.
   signature uploaded to `intern/{date}/{their id}.png`; the day keeps their
   details as they were when signed. Only they, the manager and the super
   admin can see their days and signatures; facilitators can't see interns.
+- An intern whose email and MAN number are both on the imported roster is
+  approved at sign-up, in the roster's region. Importing approves waiting
+  interns who match and deactivates people listed as resigned (their
+  records stay). Only the super admin imports; the manager can read it.
 - Staff powers need two-step sign-in (authenticator app) while
   `require_staff_mfa` is on.
 - Accounts are normally deactivated, and history is protected by foreign
@@ -63,7 +68,7 @@ Supabase dashboard; add a new migration instead.
 
 ## Tests
 
-`tests/access_control.sql` runs 183 checks as real database roles (anon,
+`tests/access_control.sql` runs 199 checks as real database roles (anon,
 each student, each facilitator, manager, super admin). On plain PostgreSQL:
 
 ```sh

@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import SignaturePad from "signature_pad";
 import { formatDate, formatTime } from "@/lib/format";
+import { exportSignature, PEN_COLOR } from "@/lib/signature";
 import { createClient } from "@/lib/supabase/client";
 import type { Session, SignResult } from "@/lib/types";
 
@@ -46,20 +47,6 @@ function getPosition(): Promise<Position> {
   });
 }
 
-// Copies the drawn signature onto a fixed 600x200 white PNG (well under 200 KB).
-function exportSignature(source: HTMLCanvasElement): Promise<Blob> {
-  const out = document.createElement("canvas");
-  out.width = 600;
-  out.height = 200;
-  const ctx = out.getContext("2d")!;
-  ctx.fillStyle = "#ffffff";
-  ctx.fillRect(0, 0, out.width, out.height);
-  ctx.drawImage(source, 0, 0, out.width, out.height);
-  return new Promise((resolve, reject) =>
-    out.toBlob((b) => (b ? resolve(b) : reject(new Error("Could not save the signature."))), "image/png"),
-  );
-}
-
 export function SignRegister({ session, className, userId }: { session: Session; className: string; userId: string }) {
   const router = useRouter();
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -73,7 +60,7 @@ export function SignRegister({ session, className, userId }: { session: Session;
 
   useEffect(() => {
     const canvas = canvasRef.current!;
-    const pad = new SignaturePad(canvas, { penColor: "#0d2442", minWidth: 1, maxWidth: 2.8 });
+    const pad = new SignaturePad(canvas, { penColor: PEN_COLOR, minWidth: 1, maxWidth: 2.8 });
     padRef.current = pad;
     const onEnd = () => setHasInk(!pad.isEmpty());
     pad.addEventListener("endStroke", onEnd);
@@ -117,7 +104,7 @@ export function SignRegister({ session, className, userId }: { session: Session;
     setStep("uploading");
     let blob: Blob;
     try {
-      blob = await exportSignature(canvasRef.current!);
+      blob = await exportSignature(canvasRef.current!, pad.toData());
     } catch (e) {
       setStep("ready");
       return setError((e as Error).message);

@@ -18,6 +18,8 @@ function daysAgo(n: number): string {
 
 type SessionWithCounts = Session & { signed: number; total: number };
 
+const XLSX_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+
 export function HistoryBrowser({ classes, manageable, isSuper = false }: { classes: ClassRow[]; manageable: string[]; isSuper?: boolean }) {
   const supabase = useMemo(() => createClient(), []);
   const [classId, setClassId] = useState<string>("all");
@@ -32,6 +34,7 @@ export function HistoryBrowser({ classes, manageable, isSuper = false }: { class
   const [busy, setBusy] = useState("");
   const [notice, setNotice] = useState("");
   const [showDeleted, setShowDeleted] = useState(false);
+  const [day, setDay] = useState(todayLocal());
 
   const classById = useMemo(() => new Map(classes.map((c) => [c.id, c])), [classes]);
 
@@ -83,7 +86,8 @@ export function HistoryBrowser({ classes, manageable, isSuper = false }: { class
     return next;
   }
 
-  async function toExport(list: Session[]): Promise<ExportSession[]> {
+  // Signature images are only fetched for the PDF; Excel just says whether one was captured.
+  async function toExport(list: Session[], withSignatures: boolean): Promise<ExportSession[]> {
     const who = await staffNames(list.flatMap((s) => [s.opened_by, s.closed_by ?? ""]));
     const out: ExportSession[] = [];
     for (const s of list) {
@@ -91,7 +95,7 @@ export function HistoryBrowser({ classes, manageable, isSuper = false }: { class
       const withSigs = await Promise.all(
         roster.map(async (r) => {
           let signature: Uint8Array | null = null;
-          if (r.entry?.signature_path && r.entry.status === "signed") {
+          if (withSignatures && r.entry?.signature_path && r.entry.status === "signed") {
             const { data } = await supabase.storage.from("signatures").download(r.entry.signature_path);
             if (data) signature = new Uint8Array(await data.arrayBuffer());
           }
@@ -120,30 +124,45 @@ export function HistoryBrowser({ classes, manageable, isSuper = false }: { class
     return out;
   }
 
-  async function exportPdf(list: Session[]) {
-    setBusy("pdf");
+  // Builds and downloads one file. busyKey marks the button that started it.
+  async function exportFile(kind: "pdf" | "xlsx", list: Session[], name: string, busyKey: string = kind) {
+    setBusy(busyKey);
     setError("");
     try {
-      const bytes = await buildRegisterPdf(await toExport(list));
-      const name = list.length === 1 ? `register-${classById.get(list[0].class_id)?.code}-${list[0].session_date}.pdf` : `registers-${from}-to-${to}.pdf`;
-      downloadBytes(bytes, name, "application/pdf");
+      const data = await toExport(list, kind === "pdf");
+      if (kind === "pdf") downloadBytes(await buildRegisterPdf(data), `${name}.pdf`, "application/pdf");
+      else downloadBytes(await buildRegisterXlsx(data), `${name}.xlsx`, XLSX_TYPE);
     } catch (e) {
       setError((e as Error).message);
     }
     setBusy("");
   }
 
-  async function exportXlsx(list: Session[]) {
-    setBusy("xlsx");
+  function exportPdf(list: Session[]) {
+    const one = list.length === 1 ? list[0] : null;
+    return exportFile("pdf", list, one ? `register-${classById.get(one.class_id)?.code}-${one.session_date}` : `registers-${from}-to-${to}`);
+  }
+
+  function exportXlsx(list: Session[]) {
+    const one = list.length === 1 ? list[0] : null;
+    return exportFile("xlsx", list, one ? `register-${classById.get(one.class_id)?.code}-${one.session_date}` : `attendance-${from}-to-${to}`);
+  }
+
+  // Daily backup: every register of one day that this person can see.
+  async function exportDay(kind: "pdf" | "xlsx") {
+    setBusy(`day-${kind}`);
     setError("");
-    try {
-      const bytes = await buildRegisterXlsx(await toExport(list));
-      const name = list.length === 1 ? `register-${classById.get(list[0].class_id)?.code}-${list[0].session_date}.xlsx` : `attendance-${from}-to-${to}.xlsx`;
-      downloadBytes(bytes, name, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
-    } catch (e) {
-      setError((e as Error).message);
+    setNotice("");
+    const { data, error } = await supabase
+      .from("attendance_sessions")
+      .select("*")
+      .eq("session_date", day)
+      .order("opened_at");
+    if (error || !data?.length) {
+      setBusy("");
+      return setError(error ? error.message : `There are no registers on ${formatDate(day)}.`);
     }
-    setBusy("");
+    await exportFile(kind, data as Session[], `registers-${day}`, `day-${kind}`);
   }
 
   async function deleteRegister(s: Session, reason: string): Promise<string | null> {
@@ -181,6 +200,21 @@ export function HistoryBrowser({ classes, manageable, isSuper = false }: { class
           }}
         />
       )}
+
+      <div className="card flex flex-wrap items-end gap-3">
+        <div className="min-w-48 flex-1">
+          <p className="font-semibold">Daily backup</p>
+          <p className="text-xs text-slate-500">Every register of one day, with signatures. Download it at the end of each day and keep the files safe.</p>
+        </div>
+        <div>
+          <label className="label" htmlFor="backup-day">Day</label>
+          <input id="backup-day" type="date" className="input" value={day} max={todayLocal()} onChange={(e) => setDay(e.target.value)} />
+        </div>
+        <div className="flex gap-2">
+          <button className="btn-primary" disabled={!day || !!busy} onClick={() => exportDay("pdf")}>{busy === "day-pdf" ? "Building..." : "PDF with signatures"}</button>
+          <button className="btn-secondary" disabled={!day || !!busy} onClick={() => exportDay("xlsx")}>{busy === "day-xlsx" ? "Building..." : "Excel"}</button>
+        </div>
+      </div>
 
       <div className="card grid grid-cols-2 gap-3 md:grid-cols-4">
         <div className="col-span-2 md:col-span-1">

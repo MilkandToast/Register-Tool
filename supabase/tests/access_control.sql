@@ -703,5 +703,43 @@ select tests.ok((select count(*) from public.audit_logs
                   where action in ('delete_entry', 'restore_entry', 'delete_session', 'restore_session')) = 5,
   'every delete and restore is audited');
 
+-- ---------- Storage meter ----------
+
+insert into storage.objects (bucket_id, name, metadata) values
+  ('signatures', 'meter-test/a.png', '{"size": 4000}'),
+  ('signatures', 'meter-test/b.png', '{"size": 6000}');
+
+select tests.login('super');
+set role authenticated;
+select tests.ok((select signature_bytes from public.storage_usage()) = 10000
+  and (select signature_files from public.storage_usage()) >= 2
+  and (select database_bytes from public.storage_usage()) > 0,
+  'super admin sees signature storage and database size');
+reset role;
+select tests.login('manager');
+set role authenticated;
+select tests.throws('select * from public.storage_usage()', 'deactivated manager cannot see storage use', '%super administrator or a manager%');
+reset role;
+select tests.login('super');
+set role authenticated;
+select public.set_account_status(tests.id('manager'), 'active', 'back at TCM');
+reset role;
+select tests.login('manager');
+set role authenticated;
+select tests.ok((select signature_bytes from public.storage_usage()) = 10000, 'manager sees storage use');
+reset role;
+select tests.login('fac.sys');
+set role authenticated;
+select tests.throws('select * from public.storage_usage()', 'facilitator cannot see storage use', '%super administrator or a manager%');
+reset role;
+select tests.login('stu.sys');
+set role authenticated;
+select tests.throws('select * from public.storage_usage()', 'student cannot see storage use', '%super administrator or a manager%');
+reset role;
+select tests.login(null);
+set role anon;
+select tests.throws('select * from public.storage_usage()', 'anon cannot see storage use', '%permission denied%');
+reset role;
+
 \o
 \echo 'All access-control tests passed.'

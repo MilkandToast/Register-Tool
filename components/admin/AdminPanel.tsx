@@ -4,6 +4,7 @@ import { useState } from "react";
 import { AuditLog } from "@/components/admin/AuditLog";
 import { PeopleAdmin } from "@/components/admin/PeopleAdmin";
 import { SettingsAdmin } from "@/components/admin/SettingsAdmin";
+import { StorageMeter } from "@/components/admin/StorageMeter";
 import type { ClassRow } from "@/lib/types";
 
 const TABS = ["Students", "Staff", "Settings", "Audit log"] as const;
@@ -35,7 +36,12 @@ export function AdminPanel({ classes, isSuper, selfId }: { classes: ClassRow[]; 
         <div key={t} hidden={tab !== t}>
           {t === "Students" && <PeopleAdmin mode="students" classes={classes} isSuper={isSuper} selfId={selfId} />}
           {t === "Staff" && <PeopleAdmin mode="staff" classes={classes} isSuper={isSuper} selfId={selfId} />}
-          {t === "Settings" && <SettingsAdmin isSuper={isSuper} />}
+          {t === "Settings" && (
+            <div className="space-y-4">
+              <StorageMeter />
+              <SettingsAdmin isSuper={isSuper} />
+            </div>
+          )}
           {t === "Audit log" && <AuditLog />}
         </div>
       ))}

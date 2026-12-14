@@ -16,6 +16,7 @@ Supabase dashboard; add a new migration instead.
 | `20261213200000_admin_password_reset.sql` | Super admin gives a student or non-admin staff member a temporary password (no email needed); they must choose their own at next sign-in |
 | `20261213210000_admin_delete_student.sql` | Super admin permanently deletes a student account and its attendance (test accounts, POPIA erasure requests) |
 | `20261214180000_delete_registers_and_entries.sql` | Super admin deletes a register or a single attendance record captured by mistake (soft delete: hidden everywhere, listed under Deleted items, restorable, audited) |
+| `20261214190000_storage_usage.sql` | Storage meter: how much of the free plan's file storage (signature images) and database the app uses; super admin and manager only |
 
 ## Rules the database enforces
 
@@ -55,7 +56,7 @@ Supabase dashboard; add a new migration instead.
 
 ## Tests
 
-`tests/access_control.sql` runs 111 checks as real database roles (anon,
+`tests/access_control.sql` runs 144 checks as real database roles (anon,
 each student, each facilitator, manager, super admin). On plain PostgreSQL:
 
 ```sh

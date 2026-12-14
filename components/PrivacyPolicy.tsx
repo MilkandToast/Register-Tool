@@ -54,8 +54,13 @@ export function PrivacyPolicy() {
       <section>
         <h2 className="mb-1 font-semibold text-slate-900">How long we keep it</h2>
         <p>
-          Attendance records are kept for as long as {organisation} needs them for the programme and its reporting
-          duties, and then deleted. Accounts are deactivated, not deleted, so past registers stay accurate.
+          Your attendance records, signatures and location checks are kept until your programme is completed. The
+          system administrator then deletes them, together with your account. If you leave before the end, your
+          account is deactivated and your records are kept until the programme is completed.
+        </p>
+        <p className="mt-2">
+          While the programme runs, the system administrator downloads a copy of each day&apos;s register (PDF and
+          Excel) as a backup. {organisation} keeps these copies securely, and this policy applies to them too.
         </p>
       </section>
 

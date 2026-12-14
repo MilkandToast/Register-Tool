@@ -4,8 +4,9 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { ConfirmDelete } from "@/components/ConfirmDelete";
 import { DeletedItems } from "@/components/DeletedItems";
 import { RosterTable } from "@/components/RosterTable";
-import { buildRegisterPdf, buildRegisterXlsx, downloadBytes, type ExportSession } from "@/lib/exports";
+import { buildRegisterPdf, buildRegisterXlsx, downloadBytes, type ExportSession, type InternExportSection } from "@/lib/exports";
 import { formatDate, formatTime, todayLocal } from "@/lib/format";
+import { loadInternRegister } from "@/lib/intern-data";
 import { loadRoster, type RosterRow } from "@/lib/staff-data";
 import { createClient } from "@/lib/supabase/client";
 import type { ClassRow, Session } from "@/lib/types";
@@ -125,13 +126,13 @@ export function HistoryBrowser({ classes, manageable, isSuper = false }: { class
   }
 
   // Builds and downloads one file. busyKey marks the button that started it.
-  async function exportFile(kind: "pdf" | "xlsx", list: Session[], name: string, busyKey: string = kind) {
+  async function exportFile(kind: "pdf" | "xlsx", list: Session[], name: string, busyKey: string = kind, interns: InternExportSection[] = []) {
     setBusy(busyKey);
     setError("");
     try {
       const data = await toExport(list, kind === "pdf");
-      if (kind === "pdf") downloadBytes(await buildRegisterPdf(data), `${name}.pdf`, "application/pdf");
-      else downloadBytes(await buildRegisterXlsx(data), `${name}.xlsx`, XLSX_TYPE);
+      if (kind === "pdf") downloadBytes(await buildRegisterPdf(data, interns), `${name}.pdf`, "application/pdf");
+      else downloadBytes(await buildRegisterXlsx(data, interns), `${name}.xlsx`, XLSX_TYPE);
     } catch (e) {
       setError((e as Error).message);
     }
@@ -148,21 +149,27 @@ export function HistoryBrowser({ classes, manageable, isSuper = false }: { class
     return exportFile("xlsx", list, one ? `register-${classById.get(one.class_id)?.code}-${one.session_date}` : `attendance-${from}-to-${to}`);
   }
 
-  // Daily backup: every register of one day that this person can see.
+  // Daily backup: every register of one day that this person can see,
+  // and the intern register for that day (super admin and manager only).
   async function exportDay(kind: "pdf" | "xlsx") {
     setBusy(`day-${kind}`);
     setError("");
     setNotice("");
-    const { data, error } = await supabase
-      .from("attendance_sessions")
-      .select("*")
-      .eq("session_date", day)
-      .order("opened_at");
-    if (error || !data?.length) {
+    try {
+      const [{ data, error }, interns] = await Promise.all([
+        supabase.from("attendance_sessions").select("*").eq("session_date", day).order("opened_at"),
+        loadInternRegister(supabase, day, kind === "pdf"),
+      ]);
+      if (error) throw new Error(error.message);
+      if (!data?.length && !interns.length) {
+        setBusy("");
+        return setError(`There are no registers on ${formatDate(day)}.`);
+      }
+      await exportFile(kind, (data ?? []) as Session[], `registers-${day}`, `day-${kind}`, interns);
+    } catch (e) {
       setBusy("");
-      return setError(error ? error.message : `There are no registers on ${formatDate(day)}.`);
+      setError((e as Error).message);
     }
-    await exportFile(kind, data as Session[], `registers-${day}`, `day-${kind}`);
   }
 
   async function deleteRegister(s: Session, reason: string): Promise<string | null> {
@@ -204,7 +211,7 @@ export function HistoryBrowser({ classes, manageable, isSuper = false }: { class
       <div className="card flex flex-wrap items-end gap-3">
         <div className="min-w-48 flex-1">
           <p className="font-semibold">Daily backup</p>
-          <p className="text-xs text-slate-500">Every register of one day, with signatures. Download it at the end of each day and keep the files safe.</p>
+          <p className="text-xs text-slate-500">Every register of one day with signatures, including the intern register. Download it at the end of each day and keep the files safe.</p>
         </div>
         <div>
           <label className="label" htmlFor="backup-day">Day</label>

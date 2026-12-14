@@ -17,15 +17,18 @@ const VERB: Record<BulkAction, string> = {
   delete: "deleted",
 };
 
-// Actions for the students ticked in Admin > Students (super admin only).
+// Actions for the people ticked in Admin > Students or Admin > Interns
+// (super admin only). Interns have no class, so the class options are hidden.
 export function StudentBulkBar({
   selected,
   classes,
+  interns = false,
   onDone,
   onClear,
 }: {
   selected: BulkStudent[];
   classes: ClassRow[];
+  interns?: boolean;
   onDone: (notice: string, failures: string[]) => Promise<void>;
   onClear: () => void;
 }) {
@@ -34,6 +37,7 @@ export function StudentBulkBar({
   const [typed, setTyped] = useState("");
   const [progress, setProgress] = useState<{ action: BulkAction; done: number; total: number } | null>(null);
 
+  const noun = interns ? "intern" : "student";
   const count = (a: BulkAction) => selected.filter((p) => appliesTo(a, p, classId || null)).length;
   const className = classes.find((c) => c.id === classId)?.name ?? "";
 
@@ -73,7 +77,7 @@ export function StudentBulkBar({
     setProgress(null);
     const verb = action === "assign" ? `moved to ${className}` : action === "approve" && classId ? `put in ${className} and approved` : VERB[action];
     await onDone(
-      bulkSummary(verb, result.done.length, result.failed.length, skipped),
+      bulkSummary(verb, result.done.length, result.failed.length, skipped, noun),
       result.failed.map((f) => `${f.item.name}: ${f.message}`),
     );
   }
@@ -93,21 +97,25 @@ export function StudentBulkBar({
         <button className="text-sm text-slate-600 hover:underline" onClick={onClear}>Clear</button>
       </div>
       <div className="flex flex-wrap items-end gap-2">
-        <div>
-          <label className="label" htmlFor="bulk-class">Class</label>
-          <select id="bulk-class" className="input py-1.5 text-sm" value={classId} onChange={(e) => setClassId(e.target.value)}>
-            <option value="">Keep their class</option>
-            {classes.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-          </select>
-        </div>
+        {!interns && (
+          <div>
+            <label className="label" htmlFor="bulk-class">Class</label>
+            <select id="bulk-class" className="input py-1.5 text-sm" value={classId} onChange={(e) => setClassId(e.target.value)}>
+              <option value="">Keep their class</option>
+              {classes.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select>
+          </div>
+        )}
         <button className="btn-primary" disabled={!count("approve")} onClick={() => run("approve")}
-          title="Approves students who are waiting. Students without a class need a class chosen first.">
+          title={interns ? "Approves interns who are waiting." : "Approves students who are waiting. Students without a class need a class chosen first."}>
           Approve ({count("approve")})
         </button>
-        <button className="btn-secondary" disabled={!count("assign")} onClick={() => run("assign")}
-          title={classId ? "" : "Choose a class first"}>
-          Move to class ({count("assign")})
-        </button>
+        {!interns && (
+          <button className="btn-secondary" disabled={!count("assign")} onClick={() => run("assign")}
+            title={classId ? "" : "Choose a class first"}>
+            Move to class ({count("assign")})
+          </button>
+        )}
         <button className="btn-secondary" disabled={!count("reactivate")} onClick={() => run("reactivate")}>
           Reactivate ({count("reactivate")})
         </button>
@@ -122,7 +130,7 @@ export function StudentBulkBar({
       {confirm === "deactivate" && (
         <div className="space-y-2 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm">
           <p>
-            Deactivate {count("deactivate")} {count("deactivate") === 1 ? "student" : "students"}? They can&apos;t sign registers any more, but their past
+            Deactivate {count("deactivate")} {count("deactivate") === 1 ? noun : `${noun}s`}? They can&apos;t sign any more, but their past
             attendance stays on record. Use this to reject sign-ups too. You can reactivate them later.
           </p>
           <div className="flex gap-2">

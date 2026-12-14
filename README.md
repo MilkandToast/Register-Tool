@@ -6,6 +6,12 @@ signature from inside the office; facilitators watch the register fill in
 live; the manager and super administrator see everything and export
 PDF/Excel registers with the real signatures.
 
+Workplace interns anywhere in the country use the same app: they sign up
+with a TCM email, their region, location, department and manager or
+mentor's name, and mark themselves present once a day from any phone or PC
+(no classroom code, no location). A weekday without a signature counts as
+absent.
+
 | Part | Technology |
 | --- | --- |
 | Web app | Next.js 16 (App Router, TypeScript, Tailwind) |
@@ -22,10 +28,11 @@ through a database function that checks who is calling.
 | --- | --- | --- |
 | Everyone | `/login`, `/signup`, `/forgot-password`, `/privacy` | Accounts with email verification; privacy policy everyone must accept (`/privacy/accept`) |
 | Student | `/student` | Register status, classroom code, signature pad (phone or PC), confirmation, own history |
+| Intern | `/intern` | Mark me present for today (declaration and signature), last 30 days as Present or Absent; work details on `/profile` |
 | Staff | `/mfa` | Two-step sign-in with an authenticator app (required for staff) |
 | Facilitator, super admin | `/staff` | Open/close the register, classroom code (projector view), live roster, corrections, unlock after wrong codes |
-| All staff | `/staff/history` | Past registers, search, PDF and Excel export, and the daily backup (every register of one day) |
-| Manager (read-only), super admin | `/admin` | Approve students, assign classes, add or deactivate staff and admins, geofence settings, storage meter, audit log |
+| All staff | `/staff/history` | Past registers, search, PDF and Excel export, and the daily backup (every register of one day, plus the intern register by region for the manager and super admin) |
+| Manager (read-only), super admin | `/admin` | Approve students, assign classes; Interns tab (approve, edit, filter by region, history); add or deactivate staff and admins, geofence settings, storage meter, audit log |
 
 ## Run it locally
 

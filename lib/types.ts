@@ -14,6 +14,35 @@ export interface Profile {
   privacy_version: string | null;
   privacy_accepted_at: string | null;
   must_change_password: boolean;
+  participant_type: ParticipantType;
+  region_id: string | null;
+  work_location: string | null;
+  department: string | null;
+  mentor_name: string | null;
+}
+
+export type ParticipantType = "student" | "intern";
+
+export interface Region {
+  id: string;
+  name: string;
+  sort_order: number;
+  active: boolean;
+}
+
+export interface InternDay {
+  id: string;
+  intern_id: string;
+  day: string;
+  signed_at: string;
+  signature_path: string;
+  first_name_snapshot: string;
+  surname_snapshot: string;
+  employee_number_snapshot: string | null;
+  region_id: string | null;
+  work_location_snapshot: string | null;
+  department_snapshot: string | null;
+  mentor_name_snapshot: string | null;
 }
 
 export interface ClassRow {

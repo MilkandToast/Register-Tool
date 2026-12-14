@@ -10,7 +10,8 @@ interface NavItem {
 export function navFor(viewer: Viewer): NavItem[] {
   const items: NavItem[] = [];
   const r = viewer.roles;
-  if (r.includes("student")) items.push({ href: "/student", label: "Register" });
+  if (viewer.profile?.participant_type === "intern") items.push({ href: "/intern", label: "Attendance" });
+  else if (r.includes("student")) items.push({ href: "/student", label: "Register" });
   if (r.includes("facilitator") || r.includes("super_admin") || r.includes("manager")) {
     items.push({ href: "/staff", label: "Live register" });
     items.push({ href: "/staff/history", label: "History" });
@@ -48,7 +49,7 @@ export function AppShell({
             </form>
           </div>
         </div>
-        {navFor(viewer).length > 1 && (
+        {navFor(viewer).length > 0 && (
           <nav className={`mx-auto flex gap-1 overflow-x-auto px-4 pb-2 text-sm ${wide ? "max-w-6xl" : "max-w-3xl"}`}>
             {navFor(viewer).map((item) => (
               <Link key={item.href} href={item.href} className="whitespace-nowrap rounded-md px-3 py-1.5 text-brand-100 hover:bg-white/10 hover:text-white">

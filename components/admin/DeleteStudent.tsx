@@ -5,7 +5,17 @@ import { createClient } from "@/lib/supabase/client";
 
 // Permanently deletes a student's account and attendance records. The admin
 // must type DELETE to confirm, because this can't be undone.
-export function DeleteStudent({ userId, name, onDeleted }: { userId: string; name: string; onDeleted: (msg: string) => void }) {
+export function DeleteStudent({
+  userId,
+  name,
+  onDeleted,
+  label = "Delete student",
+}: {
+  userId: string;
+  name: string;
+  onDeleted: (msg: string) => void;
+  label?: string;
+}) {
   const [open, setOpen] = useState(false);
   const [typed, setTyped] = useState("");
   const [busy, setBusy] = useState(false);
@@ -31,7 +41,7 @@ export function DeleteStudent({ userId, name, onDeleted }: { userId: string; nam
 
   if (!open) {
     return (
-      <button type="button" className="btn-danger" onClick={() => setOpen(true)}>Delete student</button>
+      <button type="button" className="btn-danger" onClick={() => setOpen(true)}>{label}</button>
     );
   }
   return (

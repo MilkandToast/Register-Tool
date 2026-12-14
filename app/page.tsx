@@ -5,5 +5,6 @@ import { getViewer, isStaff } from "@/lib/session";
 export default async function Home() {
   const viewer = await getViewer();
   if (isStaff(viewer)) redirect("/staff");
+  if (viewer.profile?.participant_type === "intern") redirect("/intern");
   redirect("/student");
 }

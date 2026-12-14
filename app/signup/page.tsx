@@ -2,15 +2,19 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { AuthCard } from "@/components/AppShell";
 import { isValidCellphone, normaliseCellphone } from "@/lib/format";
+import { INTERN_EMAIL_DOMAINS, isInternEmail, isValidMentorName } from "@/lib/intern";
 import { PRIVACY_VERSION } from "@/lib/privacy";
 import { createClient } from "@/lib/supabase/client";
 import { markActive } from "@/lib/idle";
+import type { ParticipantType, Region } from "@/lib/types";
 
 export default function SignupPage() {
   const router = useRouter();
+  const [kind, setKind] = useState<ParticipantType | null>(null);
+  const [regions, setRegions] = useState<Region[]>([]);
   const [form, setForm] = useState({
     firstName: "",
     surname: "",
@@ -19,14 +23,30 @@ export default function SignupPage() {
     email: "",
     password: "",
     confirm: "",
+    regionId: "",
+    workLocation: "",
+    department: "",
+    mentorName: "",
   });
   const [privacy, setPrivacy] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
 
-  const set = (key: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) =>
+  const set = (key: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
     setForm({ ...form, [key]: e.target.value });
+  const intern = kind === "intern";
+
+  // the region list is only needed for interns
+  useEffect(() => {
+    if (!intern || regions.length > 0) return;
+    createClient()
+      .from("regions")
+      .select("id, name, sort_order, active")
+      .eq("active", true)
+      .order("sort_order")
+      .then(({ data }) => setRegions((data ?? []) as Region[]));
+  }, [intern, regions.length]);
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -34,8 +54,16 @@ export default function SignupPage() {
     const cellphone = normaliseCellphone(form.cellphone);
     const employeeNumber = form.employeeNumber.trim();
     if (!form.firstName.trim() || !form.surname.trim()) return setError("Please enter your name and surname.");
-    if (!/^[A-Za-z0-9-]{1,30}$/.test(employeeNumber)) return setError("Employee number may only contain letters, numbers and dashes.");
-    if (!isValidCellphone(cellphone)) return setError("Please enter a valid cellphone number, for example 082 123 4567.");
+    if (!/^[A-Za-z0-9-]{1,30}$/.test(employeeNumber)) return setError(`${intern ? "MAN number" : "Employee number"} may only contain letters, numbers and dashes.`);
+    if (intern) {
+      if (!form.regionId) return setError("Please choose your region.");
+      if (!form.workLocation.trim()) return setError("Please enter where you work.");
+      if (!form.department.trim()) return setError("Please enter your department.");
+      if (!isValidMentorName(form.mentorName)) return setError("Type your manager or mentor's name, not their MAN number.");
+      if (!isInternEmail(form.email)) return setError("Interns must use a TCM email address (@tcmacademy.co.za or @tcm.co.za).");
+    } else if (!isValidCellphone(cellphone)) {
+      return setError("Please enter a valid cellphone number, for example 082 123 4567.");
+    }
     if (form.password.length < 10) return setError("Password must be at least 10 characters.");
     if (!/[A-Za-z]/.test(form.password) || !/\d/.test(form.password)) return setError("Password must contain letters and numbers.");
     if (form.password !== form.confirm) return setError("Passwords do not match.");
@@ -48,13 +76,25 @@ export default function SignupPage() {
       password: form.password,
       options: {
         emailRedirectTo: `${window.location.origin}/auth/confirm`,
-        data: {
-          first_name: form.firstName.trim(),
-          surname: form.surname.trim(),
-          employee_number: employeeNumber,
-          cellphone,
-          privacy_version: PRIVACY_VERSION,
-        },
+        data: intern
+          ? {
+              participant_type: "intern",
+              first_name: form.firstName.trim(),
+              surname: form.surname.trim(),
+              employee_number: employeeNumber.toUpperCase(),
+              region_id: form.regionId,
+              work_location: form.workLocation.trim(),
+              department: form.department.trim(),
+              mentor_name: form.mentorName.trim(),
+              privacy_version: PRIVACY_VERSION,
+            }
+          : {
+              first_name: form.firstName.trim(),
+              surname: form.surname.trim(),
+              employee_number: employeeNumber,
+              cellphone,
+              privacy_version: PRIVACY_VERSION,
+            },
       },
     });
     setBusy(false);
@@ -83,15 +123,38 @@ export default function SignupPage() {
       <AuthCard title="Check your email">
         <div className="space-y-3 text-sm text-slate-700">
           <p>We sent a confirmation link to <strong>{form.email}</strong>. Open it on this phone to finish creating your account.</p>
-          <p>After that, an administrator will approve your account and assign your class before you can sign the register.</p>
+          <p>After that, an administrator will approve your account before you can sign in each day.</p>
           <Link href="/login" className="btn-secondary w-full">Back to log in</Link>
         </div>
       </AuthCard>
     );
   }
 
+  if (!kind) {
+    return (
+      <AuthCard title="Create your account" subtitle="Which describes you?">
+        <div className="space-y-3">
+          <button type="button" className="btn-secondary w-full flex-col items-start py-3 text-left" onClick={() => setKind("student")}>
+            <span className="font-semibold">Classroom learner</span>
+            <span className="block text-sm font-normal text-slate-600">System Support or Technical Support class at the TCM office</span>
+          </button>
+          <button type="button" className="btn-secondary w-full flex-col items-start py-3 text-left" onClick={() => setKind("intern")}>
+            <span className="font-semibold">Workplace intern</span>
+            <span className="block text-sm font-normal text-slate-600">Intern at a TCM site anywhere in the country</span>
+          </button>
+          <p className="text-center text-sm">
+            Already have an account? <Link href="/login" className="text-brand-600 hover:underline">Log in</Link>
+          </p>
+        </div>
+      </AuthCard>
+    );
+  }
+
   return (
-    <AuthCard title="Create your account" subtitle="Use your own details. Your employee number must match TCM records.">
+    <AuthCard
+      title={intern ? "Create your intern account" : "Create your account"}
+      subtitle={intern ? "Use your own details and your TCM email address." : "Use your own details. Your employee number must match TCM records."}
+    >
       <form onSubmit={onSubmit} className="space-y-4">
         {error && <p className="alert-error" role="alert">{error}</p>}
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -105,16 +168,44 @@ export default function SignupPage() {
           </div>
         </div>
         <div>
-          <label className="label" htmlFor="employeeNumber">Employee number</label>
-          <input id="employeeNumber" required className="input" value={form.employeeNumber} onChange={set("employeeNumber")} />
+          <label className="label" htmlFor="employeeNumber">{intern ? "MAN number" : "Employee number"}</label>
+          <input id="employeeNumber" required autoCapitalize={intern ? "characters" : undefined} className="input" value={form.employeeNumber} onChange={set("employeeNumber")} />
         </div>
+        {intern ? (
+          <>
+            <div>
+              <label className="label" htmlFor="region">Region</label>
+              <select id="region" required className="input" value={form.regionId} onChange={set("regionId")}>
+                <option value="">Choose your region</option>
+                {regions.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+              </select>
+            </div>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div>
+                <label className="label" htmlFor="workLocation">Location</label>
+                <input id="workLocation" required maxLength={100} placeholder="Site or town" className="input" value={form.workLocation} onChange={set("workLocation")} />
+              </div>
+              <div>
+                <label className="label" htmlFor="department">Department</label>
+                <input id="department" required maxLength={100} className="input" value={form.department} onChange={set("department")} />
+              </div>
+            </div>
+            <div>
+              <label className="label" htmlFor="mentorName">Manager or mentor&apos;s name</label>
+              <input id="mentorName" required maxLength={100} autoComplete="off" placeholder="Name and surname" className="input" value={form.mentorName} onChange={set("mentorName")} />
+              <p className="mt-1 text-xs text-slate-500">Their name only, not their MAN number.</p>
+            </div>
+          </>
+        ) : (
+          <div>
+            <label className="label" htmlFor="cellphone">Cellphone number</label>
+            <input id="cellphone" type="tel" autoComplete="tel" required placeholder="082 123 4567" className="input" value={form.cellphone} onChange={set("cellphone")} />
+          </div>
+        )}
         <div>
-          <label className="label" htmlFor="cellphone">Cellphone number</label>
-          <input id="cellphone" type="tel" autoComplete="tel" required placeholder="082 123 4567" className="input" value={form.cellphone} onChange={set("cellphone")} />
-        </div>
-        <div>
-          <label className="label" htmlFor="email">Email</label>
+          <label className="label" htmlFor="email">{intern ? "TCM email" : "Email"}</label>
           <input id="email" type="email" autoComplete="email" required className="input" value={form.email} onChange={set("email")} />
+          {intern && <p className="mt-1 text-xs text-slate-500">Only {INTERN_EMAIL_DOMAINS.map((d) => "@" + d).join(" or ")} addresses are accepted.</p>}
         </div>
         <div>
           <label className="label" htmlFor="password">Password</label>
@@ -135,7 +226,8 @@ export default function SignupPage() {
         </label>
         <button className="btn-primary w-full" disabled={busy}>{busy ? "Creating account..." : "Create account"}</button>
         <p className="text-center text-sm">
-          Already have an account? <Link href="/login" className="text-brand-600 hover:underline">Log in</Link>
+          <button type="button" className="text-brand-600 hover:underline" onClick={() => { setKind(null); setError(""); }}>Back</button>
+          {" · "}Already have an account? <Link href="/login" className="text-brand-600 hover:underline">Log in</Link>
         </p>
       </form>
     </AuthCard>

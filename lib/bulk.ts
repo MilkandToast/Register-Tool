@@ -6,6 +6,8 @@ export interface BulkTarget {
   id: string;
   status: AccountStatus;
   classId: string | null;
+  // interns are approved without a class
+  noClassNeeded?: boolean;
 }
 
 // Whether a bulk action applies to this student. Students it doesn't apply
@@ -14,7 +16,7 @@ export function appliesTo(action: BulkAction, p: BulkTarget, classId?: string | 
   switch (action) {
     case "approve":
       // approving needs a class: either the student has one, or one is chosen
-      return p.status === "pending" && !!(p.classId || classId);
+      return p.status === "pending" && !!(p.noClassNeeded || p.classId || classId);
     case "assign":
       return !!classId && p.classId !== classId;
     case "deactivate":
@@ -55,9 +57,9 @@ export async function runBulk<T>(
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
-export function bulkSummary(verb: string, done: number, failed: number, skipped: number): string {
-  const parts = [`${plural(done, "student")} ${verb}.`];
-  if (skipped) parts.push(`${plural(skipped, "student")} skipped because it didn't apply to them.`);
-  if (failed) parts.push(`${plural(failed, "student")} failed (details below).`);
+export function bulkSummary(verb: string, done: number, failed: number, skipped: number, noun = "student"): string {
+  const parts = [`${plural(done, noun)} ${verb}.`];
+  if (skipped) parts.push(`${plural(skipped, noun)} skipped because it didn't apply to them.`);
+  if (failed) parts.push(`${plural(failed, noun)} failed (details below).`);
   return parts.join(" ");
 }

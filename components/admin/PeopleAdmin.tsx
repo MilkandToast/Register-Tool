@@ -80,13 +80,15 @@ export function PeopleAdmin({
   }
 
   const isStaffPerson = (p: Person) => p.roles.some((r) => r !== "student");
+  // interns have their own tab
+  const isStudent = (p: Person) => p.roles.includes("student") && !isStaffPerson(p) && p.participant_type !== "intern";
   const term = search.trim().toLowerCase();
   const list = people
-    .filter((p) => (mode === "students" ? p.roles.includes("student") && !isStaffPerson(p) : isStaffPerson(p)))
+    .filter((p) => (mode === "students" ? isStudent(p) : isStaffPerson(p)))
     .filter((p) => mode === "staff" || filter === "all" || p.status === filter)
     .filter((p) => mode === "staff" || classFilter === "all" || (classFilter === "none" ? !p.classId : p.classId === classFilter))
     .filter((p) => !term || `${p.first_name} ${p.surname} ${p.employee_number ?? ""} ${p.email}`.toLowerCase().includes(term));
-  const students = people.filter((p) => p.roles.includes("student") && !isStaffPerson(p));
+  const students = people.filter(isStudent);
   const pendingCount = students.filter((p) => p.status === "pending").length;
   const classCount = (id: string | null) => students.filter((p) => p.classId === id).length;
   const selectedVisible = list.filter((p) => selected.has(p.id));

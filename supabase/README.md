@@ -17,6 +17,7 @@ Supabase dashboard; add a new migration instead.
 | `20261213210000_admin_delete_student.sql` | Super admin permanently deletes a student account and its attendance (test accounts, POPIA erasure requests) |
 | `20261214180000_delete_registers_and_entries.sql` | Super admin deletes a register or a single attendance record captured by mistake (soft delete: hidden everywhere, listed under Deleted items, restorable, audited) |
 | `20261214190000_storage_usage.sql` | Storage meter: how much of the free plan's file storage (signature images) and database the app uses; super admin and manager only |
+| `20261214210000_interns.sql` | Workplace interns: `regions`, intern fields on `profiles` (region, location, department, mentor name), `intern_days` (one signature a day), `sign_intern_day`, `update_intern_details`, intern signature storage rules; deleting an account also removes intern days |
 
 ## Rules the database enforces
 
@@ -38,6 +39,12 @@ Supabase dashboard; add a new migration instead.
 - Location is recorded whenever the device shares it, but only enforced when
   `require_location` is on (off by default, so students can sign from a PC).
 - Nobody can sign before accepting the privacy policy.
+- Interns must have a @tcmacademy.co.za or @tcm.co.za email, a region,
+  location, department and a manager or mentor given by name (no digits, so
+  never a MAN number). They sign once per South African day, with their own
+  signature uploaded to `intern/{date}/{their id}.png`; the day keeps their
+  details as they were when signed. Only they, the manager and the super
+  admin can see their days and signatures; facilitators can't see interns.
 - Staff powers need two-step sign-in (authenticator app) while
   `require_staff_mfa` is on.
 - Accounts are normally deactivated, and history is protected by foreign
@@ -56,7 +63,7 @@ Supabase dashboard; add a new migration instead.
 
 ## Tests
 
-`tests/access_control.sql` runs 144 checks as real database roles (anon,
+`tests/access_control.sql` runs 183 checks as real database roles (anon,
 each student, each facilitator, manager, super admin). On plain PostgreSQL:
 
 ```sh

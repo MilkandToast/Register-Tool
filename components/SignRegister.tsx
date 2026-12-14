@@ -1,97 +1,27 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
-import SignaturePad from "signature_pad";
+import { useState } from "react";
 import { formatDate, formatTime } from "@/lib/format";
-import { exportSignature, PEN_COLOR } from "@/lib/signature";
+import { getPosition } from "@/lib/location";
 import { createClient } from "@/lib/supabase/client";
 import type { Session, SignResult } from "@/lib/types";
+import { useSignaturePad } from "./useSignaturePad";
 
 type Step = "ready" | "locating" | "uploading" | "signing" | "done";
 
-interface Position {
-  latitude: number | null;
-  longitude: number | null;
-  accuracy: number | null;
-  error?: string;
-}
-
-function getPosition(): Promise<Position> {
-  return new Promise((resolve) => {
-    if (!("geolocation" in navigator)) {
-      resolve({ latitude: null, longitude: null, accuracy: null, error: "This browser cannot share its location." });
-      return;
-    }
-    navigator.geolocation.getCurrentPosition(
-      (pos) =>
-        resolve({
-          latitude: pos.coords.latitude,
-          longitude: pos.coords.longitude,
-          accuracy: pos.coords.accuracy,
-        }),
-      (err) =>
-        resolve({
-          latitude: null,
-          longitude: null,
-          accuracy: null,
-          error:
-            err.code === err.PERMISSION_DENIED
-              ? "Location permission was denied. Allow location for this site in your browser settings, then try again."
-              : err.code === err.TIMEOUT
-                ? "Finding your location took too long. Move near a window and try again."
-                : "Your location is not available. Turn on location (GPS) and try again.",
-        }),
-      { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 },
-    );
-  });
-}
-
 export function SignRegister({ session, className, userId }: { session: Session; className: string; userId: string }) {
   const router = useRouter();
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const padRef = useRef<SignaturePad | null>(null);
+  const { canvasRef, hasInk, clear, isEmpty, toBlob } = useSignaturePad();
   const [agreed, setAgreed] = useState(false);
   const [code, setCode] = useState("");
-  const [hasInk, setHasInk] = useState(false);
   const [step, setStep] = useState<Step>("ready");
   const [error, setError] = useState("");
   const [result, setResult] = useState<SignResult | null>(null);
 
-  useEffect(() => {
-    const canvas = canvasRef.current!;
-    const pad = new SignaturePad(canvas, { penColor: PEN_COLOR, minWidth: 1, maxWidth: 2.8 });
-    padRef.current = pad;
-    const onEnd = () => setHasInk(!pad.isEmpty());
-    pad.addEventListener("endStroke", onEnd);
-
-    const resize = () => {
-      const ratio = Math.max(window.devicePixelRatio || 1, 1);
-      const data = pad.toData();
-      canvas.width = canvas.offsetWidth * ratio;
-      canvas.height = canvas.offsetHeight * ratio;
-      canvas.getContext("2d")!.scale(ratio, ratio);
-      pad.clear();
-      pad.fromData(data);
-    };
-    resize();
-    window.addEventListener("resize", resize);
-    return () => {
-      window.removeEventListener("resize", resize);
-      pad.removeEventListener("endStroke", onEnd);
-      pad.off();
-    };
-  }, []);
-
-  function clear() {
-    padRef.current?.clear();
-    setHasInk(false);
-  }
-
   async function submit() {
     setError("");
-    const pad = padRef.current;
-    if (!pad || pad.isEmpty()) return setError("Please sign in the box first.");
+    if (isEmpty()) return setError("Please sign in the box first.");
     if (!/^\d{4}$/.test(code)) return setError("Type the 4-digit code shown in class.");
     if (!agreed) return setError("Please confirm the declaration.");
 
@@ -104,7 +34,7 @@ export function SignRegister({ session, className, userId }: { session: Session;
     setStep("uploading");
     let blob: Blob;
     try {
-      blob = await exportSignature(canvasRef.current!, pad.toData());
+      blob = await toBlob();
     } catch (e) {
       setStep("ready");
       return setError((e as Error).message);

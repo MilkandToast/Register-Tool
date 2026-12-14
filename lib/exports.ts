@@ -24,6 +24,24 @@ export interface ExportSession {
   rows: ExportRow[];
 }
 
+export interface InternExportRow {
+  firstName: string;
+  surname: string;
+  employeeNumber: string | null;
+  workLocation: string;
+  department: string;
+  mentorName: string;
+  status: "present" | "absent";
+  signature: Uint8Array | null;
+}
+
+// One region's interns for one day
+export interface InternExportSection {
+  region: string;
+  day: string;
+  rows: InternExportRow[];
+}
+
 function statusLabel(r: ExportRow): string {
   if (r.status === "signed") return r.isLate ? "Signed (late)" : "Signed";
   if (r.status === "excused") return "Excused";
@@ -31,10 +49,17 @@ function statusLabel(r: ExportRow): string {
   return "Not signed";
 }
 
-// A4 register, one or more sessions, each starting on a new page.
-export async function buildRegisterPdf(sessions: ExportSession[]): Promise<Uint8Array> {
+// A4 register, one or more sessions, each starting on a new page, then
+// the intern register (one section per region) when given.
+export async function buildRegisterPdf(sessions: ExportSession[], interns: InternExportSection[] = []): Promise<Uint8Array> {
   const pdf = await PDFDocument.create();
-  pdf.setTitle(sessions.length === 1 ? `Attendance register ${sessions[0].className} ${sessions[0].sessionDate}` : "Attendance registers");
+  pdf.setTitle(
+    sessions.length === 1 && !interns.length
+      ? `Attendance register ${sessions[0].className} ${sessions[0].sessionDate}`
+      : sessions.length === 0 && interns.length
+        ? `Intern attendance register ${interns[0].day}`
+        : "Attendance registers",
+  );
   pdf.setCreator("TCM Attendance");
   const font = await pdf.embedFont(StandardFonts.Helvetica);
   const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
@@ -154,6 +179,84 @@ export async function buildRegisterPdf(sessions: ExportSession[]): Promise<Uint8
     text(page, "this report does not constitute an advanced electronic signature.", M, y, 7, font, rgb(0.4, 0.4, 0.45));
   }
 
+  // interns: one section per region, Present or Absent, no times
+  const icols = [
+    { title: "#", w: 22 },
+    { title: "Name", w: 80 },
+    { title: "Surname", w: 90 },
+    { title: "MAN no.", w: 62 },
+    { title: "Location", w: 100 },
+    { title: "Status", w: 50 },
+    { title: "Signature", w: W - 2 * M - 404 },
+  ];
+  for (const section of interns) {
+    let page = pdf.addPage([W, H]);
+    let y = H - M;
+    const header = (first: boolean) => {
+      text(page, "TCM", M, y - 14, 18, bold, rgb(0.12, 0.31, 0.55));
+      text(page, "Intern Attendance Register", M + 52, y - 12, 12, bold);
+      y -= 34;
+      if (first) {
+        for (const [k, v] of [["Region", section.region], ["Date", formatDate(section.day)]] as [string, string][]) {
+          text(page, k, M, y, 9, bold);
+          text(page, v, M + 96, y, 9);
+          y -= 13;
+        }
+        y -= 6;
+      } else {
+        text(page, `${section.region} · ${formatDate(section.day)} (continued)`, M, y, 9);
+        y -= 16;
+      }
+      page.drawRectangle({ x: M, y: y - 6, width: W - 2 * M, height: 18, color: rgb(0.92, 0.94, 0.97) });
+      let x = M + 4;
+      for (const c of icols) {
+        text(page, c.title, x, y, 8, bold);
+        x += c.w;
+      }
+      y -= 14;
+    };
+    header(true);
+    for (const [i, r] of section.rows.entries()) {
+      if (y - rowH < M + 40) {
+        page = pdf.addPage([W, H]);
+        y = H - M;
+        header(false);
+      }
+      const base = y - rowH + 9;
+      const present = r.status === "present";
+      const cells = [String(i + 1), r.firstName, r.surname, r.employeeNumber ?? "", r.workLocation, present ? "Present" : "Absent"];
+      let x = M + 4;
+      cells.forEach((c, ci) => {
+        text(page, fit(c, icols[ci].w - 6, 9, font), x, base, 9, font, present || ci < 5 ? rgb(0.1, 0.1, 0.15) : rgb(0.6, 0.1, 0.1));
+        x += icols[ci].w;
+      });
+      if (r.signature) {
+        try {
+          const img = await pdf.embedPng(r.signature);
+          const scale = Math.min((icols[6].w - 8) / img.width, (rowH - 4) / img.height);
+          page.drawImage(img, { x, y: y - rowH + 2, width: img.width * scale, height: img.height * scale });
+        } catch {
+          text(page, "(signature unreadable)", x, base, 8);
+        }
+      } else {
+        text(page, "—", x, base, 9, font, rgb(0.6, 0.6, 0.6));
+      }
+      page.drawLine({ start: { x: M, y: y - rowH }, end: { x: W - M, y: y - rowH }, thickness: 0.4, color: rgb(0.85, 0.87, 0.9) });
+      y -= rowH;
+    }
+    if (y < M + 60) {
+      page = pdf.addPage([W, H]);
+      y = H - M;
+    }
+    y -= 18;
+    const present = section.rows.filter((r) => r.status === "present").length;
+    text(page, `Present: ${present} of ${section.rows.length}`, M, y, 10, bold);
+    y -= 22;
+    text(page, "A weekday without a signature is Absent. Signature images are as captured on the intern's device;", M, y, 7, font, rgb(0.4, 0.4, 0.45));
+    y -= 9;
+    text(page, "this report does not constitute an advanced electronic signature.", M, y, 7, font, rgb(0.4, 0.4, 0.45));
+  }
+
   // page numbers and generation time
   const pages = pdf.getPages();
   pages.forEach((p, i) => {
@@ -165,42 +268,79 @@ export async function buildRegisterPdf(sessions: ExportSession[]): Promise<Uint8
   return pdf.save();
 }
 
-export async function buildRegisterXlsx(sessions: ExportSession[]): Promise<ArrayBuffer> {
+export async function buildRegisterXlsx(sessions: ExportSession[], interns: InternExportSection[] = []): Promise<ArrayBuffer> {
   const ExcelJS = (await import("exceljs")).default;
   const wb = new ExcelJS.Workbook();
   wb.creator = "TCM Attendance";
-  const ws = wb.addWorksheet("Attendance", { views: [{ state: "frozen", ySplit: 1 }] });
-  ws.columns = [
-    { header: "Date", key: "date", width: 12 },
-    { header: "Session", key: "label", width: 14 },
-    { header: "Class", key: "cls", width: 20 },
-    { header: "Name", key: "first", width: 18 },
-    { header: "Surname", key: "surname", width: 20 },
-    { header: "Employee no.", key: "emp", width: 14 },
-    { header: "Status", key: "status", width: 14 },
-    { header: "Signed at (SAST)", key: "time", width: 16 },
-    { header: "Late", key: "late", width: 8 },
-    { header: "Signature captured", key: "sig", width: 18 },
-  ];
-  for (const s of sessions) {
-    for (const r of s.rows) {
-      ws.addRow({
-        date: s.sessionDate,
-        label: s.label ?? "",
-        cls: s.className,
-        first: r.firstName,
-        surname: r.surname,
-        emp: r.employeeNumber ?? "",
-        status: statusLabel(r),
-        time: r.status === "signed" ? formatTime(r.signedAt) : "",
-        late: r.status === "signed" ? (r.isLate ? "Yes" : "No") : "",
-        sig: r.signature || r.status === "signed" ? "Yes (see PDF)" : "No",
-      });
+  // classroom registers first; a day with only interns has just their sheet
+  if (sessions.length || !interns.length) {
+    const ws = wb.addWorksheet("Attendance", { views: [{ state: "frozen", ySplit: 1 }] });
+    ws.columns = [
+      { header: "Date", key: "date", width: 12 },
+      { header: "Session", key: "label", width: 14 },
+      { header: "Class", key: "cls", width: 20 },
+      { header: "Name", key: "first", width: 18 },
+      { header: "Surname", key: "surname", width: 20 },
+      { header: "Employee no.", key: "emp", width: 14 },
+      { header: "Status", key: "status", width: 14 },
+      { header: "Signed at (SAST)", key: "time", width: 16 },
+      { header: "Late", key: "late", width: 8 },
+      { header: "Signature captured", key: "sig", width: 18 },
+    ];
+    for (const s of sessions) {
+      for (const r of s.rows) {
+        ws.addRow({
+          date: s.sessionDate,
+          label: s.label ?? "",
+          cls: s.className,
+          first: r.firstName,
+          surname: r.surname,
+          emp: r.employeeNumber ?? "",
+          status: statusLabel(r),
+          time: r.status === "signed" ? formatTime(r.signedAt) : "",
+          late: r.status === "signed" ? (r.isLate ? "Yes" : "No") : "",
+          sig: r.signature || r.status === "signed" ? "Yes (see PDF)" : "No",
+        });
+      }
     }
+    ws.getRow(1).font = { bold: true };
+    ws.getColumn("emp").numFmt = "@";
+    ws.autoFilter = { from: "A1", to: "J1" };
   }
-  ws.getRow(1).font = { bold: true };
-  ws.getColumn("emp").numFmt = "@";
-  ws.autoFilter = { from: "A1", to: "J1" };
+  if (interns.length) {
+    const iws = wb.addWorksheet("Interns", { views: [{ state: "frozen", ySplit: 1 }] });
+    iws.columns = [
+      { header: "Date", key: "date", width: 12 },
+      { header: "Region", key: "region", width: 16 },
+      { header: "Location", key: "loc", width: 20 },
+      { header: "Department", key: "dept", width: 20 },
+      { header: "Manager or mentor", key: "mentor", width: 22 },
+      { header: "Name", key: "first", width: 18 },
+      { header: "Surname", key: "surname", width: 20 },
+      { header: "MAN no.", key: "emp", width: 14 },
+      { header: "Status", key: "status", width: 10 },
+      { header: "Signature captured", key: "sig", width: 18 },
+    ];
+    for (const s of interns) {
+      for (const r of s.rows) {
+        iws.addRow({
+          date: s.day,
+          region: s.region,
+          loc: r.workLocation,
+          dept: r.department,
+          mentor: r.mentorName,
+          first: r.firstName,
+          surname: r.surname,
+          emp: r.employeeNumber ?? "",
+          status: r.status === "present" ? "Present" : "Absent",
+          sig: r.status === "present" ? "Yes (see PDF)" : "No",
+        });
+      }
+    }
+    iws.getRow(1).font = { bold: true };
+    iws.getColumn("emp").numFmt = "@";
+    iws.autoFilter = { from: "A1", to: "J1" };
+  }
   return wb.xlsx.writeBuffer() as Promise<ArrayBuffer>;
 }
 

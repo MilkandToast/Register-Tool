@@ -741,5 +741,157 @@ set role anon;
 select tests.throws('select * from public.storage_usage()', 'anon cannot see storage use', '%permission denied%');
 reset role;
 
+-- ---------- 13. Workplace interns ----------
+
+select tests.login(null);
+set role anon;
+select tests.ok(tests.count('select 1 from public.regions') = 5, 'the sign-up page can list the regions');
+reset role;
+
+select tests.throws($$insert into auth.users (email, raw_user_meta_data) values ('intern@gmail.com',
+  jsonb_build_object('participant_type','intern','first_name','A','surname','B','employee_number','I900',
+    'region_id',(select id from public.regions where name = 'Gauteng'),'work_location','Midrand','department','IT','mentor_name','Jane Doe'))$$,
+  'an intern must use a TCM email address', '%profiles_intern_details%');
+select tests.throws($$insert into auth.users (email, raw_user_meta_data) values ('intern.x@tcm.co.za',
+  jsonb_build_object('participant_type','intern','first_name','A','surname','B','employee_number','I901',
+    'region_id',(select id from public.regions where name = 'Gauteng'),'work_location','Midrand','department','IT','mentor_name','MAN12345'))$$,
+  'a manager or mentor is a name, not a staff number', '%profiles_intern_details%');
+select tests.throws($$insert into auth.users (email, raw_user_meta_data) values ('intern.y@tcm.co.za',
+  jsonb_build_object('participant_type','intern','first_name','A','surname','B','employee_number','I902',
+    'work_location','Midrand','department','IT','mentor_name','Jane Doe'))$$,
+  'an intern must choose a region', '%profiles_intern_details%');
+
+insert into auth.users (email, raw_user_meta_data) values
+  ('Intern.GP@TCMAcademy.co.za', jsonb_build_object('participant_type','intern','first_name','Naledi','surname','Khumalo',
+    'employee_number','MAN001','cellphone','+27820000001',
+    'region_id',(select id from public.regions where name = 'Gauteng'),'work_location',' Midrand ','department','Service Desk','mentor_name','Jane Doe')),
+  ('intern.kzn@tcm.co.za', jsonb_build_object('participant_type','intern','first_name','Ayanda','surname','Zulu',
+    'employee_number','MAN002',
+    'region_id',(select id from public.regions where name = 'KZN'),'work_location','Durban','department','Field Support','mentor_name','John Smith'));
+insert into tests.people (name, id)
+select lower(split_part(email, '@', 1)), id from auth.users where email ilike 'intern.%';
+
+select tests.ok((select participant_type = 'intern' and cellphone is null and work_location = 'Midrand'
+                   and email = 'intern.gp@tcmacademy.co.za' and status = 'pending'
+                 from public.profiles where id = tests.id('intern.gp')),
+  'intern sign-up keeps work details, stores no cellphone and waits for approval');
+select tests.ok((select participant_type from public.profiles where id = tests.id('stu.sys')) = 'student',
+  'existing accounts stay classroom learners');
+
+-- pending intern cannot sign
+select tests.login('intern.gp');
+set role authenticated;
+select tests.throws($$insert into storage.objects (bucket_id, name)
+  values ('signatures', 'intern/' || private.today_sa() || '/' || auth.uid() || '.png')$$,
+  'a pending intern cannot upload a signature', '%row-level security%');
+select tests.throws('select public.sign_intern_day()', 'a pending intern cannot sign', '%not active%');
+reset role;
+
+select tests.login('super');
+set role authenticated;
+select public.set_account_status(tests.id('intern.gp'), 'active', 'approved');
+select public.set_account_status(tests.id('intern.kzn'), 'active', 'approved');
+reset role;
+update public.profiles set privacy_version = 'test', privacy_accepted_at = now()
+ where id in (tests.id('intern.gp'), tests.id('intern.kzn'));
+
+select tests.login('intern.gp');
+set role authenticated;
+select tests.throws('select public.sign_intern_day()', 'signing without an uploaded signature is rejected', '%upload not found%');
+select tests.throws($$insert into storage.objects (bucket_id, name)
+  values ('signatures', 'intern/' || private.today_sa() || '/' || tests.id('intern.kzn') || '.png')$$,
+  'an intern cannot upload a signature under another intern''s name', '%row-level security%');
+select tests.throws($$insert into storage.objects (bucket_id, name)
+  values ('signatures', 'intern/' || (private.today_sa() - 1) || '/' || auth.uid() || '.png')$$,
+  'an intern cannot upload a signature for another day', '%row-level security%');
+select tests.throws($$insert into storage.objects (bucket_id, name)
+  values ('signatures', (select id from public.attendance_sessions limit 1)::text || '/' || auth.uid() || '.png')$$,
+  'an intern cannot upload to a classroom register', '%row-level security%');
+insert into storage.objects (bucket_id, name)
+  values ('signatures', 'intern/' || private.today_sa() || '/' || auth.uid() || '.png');
+select tests.ok(true, 'an intern uploads their own signature for today');
+select tests.ok((public.sign_intern_day(-26.1, 28.05, 30) ->> 'ok')::boolean, 'an intern signs in from anywhere');
+select tests.ok((public.sign_intern_day() ->> 'code') = 'already_signed', 'an intern signs only once a day');
+select tests.ok((select department_snapshot = 'Service Desk' and mentor_name_snapshot = 'Jane Doe'
+                   and region_id = (select id from public.regions where name = 'Gauteng')
+                 from public.intern_days where intern_id = auth.uid()),
+  'the day keeps the intern''s details when they signed');
+with u as (update storage.objects set metadata = '{}'
+  where name = 'intern/' || private.today_sa() || '/' || auth.uid() || '.png' returning 1)
+select tests.ok(count(*) = 0, 'after signing, the signature cannot be replaced') from u;
+select tests.ok(tests.count($$select 1 from storage.objects where name like 'intern/%'$$) = 1,
+  'an intern can read only their own signature image');
+select tests.throws($$select public.sign_attendance((select id from public.attendance_sessions limit 1), '0000', null, null, null)$$,
+  'an intern cannot sign a classroom register');
+select tests.throws($$insert into public.intern_days (intern_id, day, signature_path, first_name_snapshot, surname_snapshot)
+  values (auth.uid(), private.today_sa() - 1, 'x', 'a', 'b')$$,
+  'an intern cannot add days directly', '%permission denied%');
+select tests.throws($$update public.profiles set mentor_name = 'Someone' where id = auth.uid()$$,
+  'an intern cannot change work details directly', '%permission denied%');
+select tests.throws($$select public.update_intern_details(auth.uid(), (select id from public.regions where name = 'KZN'), 'Durban', 'IT', '12345')$$,
+  'a staff number is refused as a mentor name', '%not their staff number%');
+select public.update_intern_details(auth.uid(), (select id from public.regions where name = 'Gauteng'), 'Rosebank', 'Service Desk', 'Mary Jones');
+select tests.ok((select work_location = 'Rosebank' and mentor_name = 'Mary Jones' from public.profiles where id = auth.uid()),
+  'an intern updates their own work details');
+select tests.ok((select mentor_name_snapshot from public.intern_days where intern_id = auth.uid()) = 'Jane Doe',
+  'changing details does not rewrite signed days');
+select tests.throws($$select public.update_intern_details(tests.id('intern.kzn'), (select id from public.regions where name = 'KZN'), 'X', 'Y', 'Some One')$$,
+  'an intern cannot change another intern''s details', '%your own details%');
+reset role;
+
+select tests.login('intern.kzn');
+set role authenticated;
+select tests.ok(tests.count('select 1 from public.intern_days') = 0, 'an intern cannot see other interns'' days');
+select tests.ok(tests.count($$select 1 from storage.objects where name like 'intern/%'$$) = 0,
+  'an intern cannot read other interns'' signatures');
+reset role;
+
+select tests.login('fac.sys');
+set role authenticated;
+select tests.ok(tests.count('select 1 from public.intern_days') = 0, 'a facilitator cannot see intern days');
+select tests.ok(tests.count($$select 1 from public.profiles where participant_type = 'intern'$$) = 0,
+  'a facilitator cannot see intern profiles');
+select tests.ok(tests.count($$select 1 from storage.objects where name like 'intern/%'$$) = 0,
+  'a facilitator cannot read intern signatures');
+reset role;
+
+select tests.login('manager');
+set role authenticated;
+select tests.ok(tests.count('select 1 from public.intern_days') = 1, 'the manager sees intern days');
+select tests.ok(tests.count($$select 1 from storage.objects where name like 'intern/%'$$) = 1,
+  'the manager can read intern signatures');
+reset role;
+
+select tests.login('super');
+set role authenticated;
+select tests.ok(tests.count('select 1 from public.intern_days') = 1
+  and tests.count($$select 1 from public.profiles where participant_type = 'intern'$$) = 2,
+  'the super admin sees every intern and their days');
+select public.update_intern_details(tests.id('intern.kzn'), (select id from public.regions where name = 'KZN'), 'Pietermaritzburg', 'Field Support', 'John Smith', 'moved site');
+select tests.throws($$select public.update_intern_details(tests.id('stu.sys'), (select id from public.regions where name = 'KZN'), 'X', 'Y', 'Some One')$$,
+  'intern details cannot be set on a classroom learner', '%intern not found%');
+create temp table intern_deleted as select public.admin_delete_student(tests.id('intern.gp'), 'programme completed') as paths;
+reset role;
+select tests.ok((select paths = array['intern/' || private.today_sa() || '/' || tests.id('intern.gp') || '.png'] from intern_deleted),
+  'deleting an intern returns their signature images to remove');
+select tests.ok(not exists (select 1 from public.intern_days where intern_id = tests.id('intern.gp'))
+  and not exists (select 1 from public.profiles where id = tests.id('intern.gp')),
+  'deleting an intern removes their account and days');
+select tests.ok((select (before ->> 'intern_days_deleted')::int = 1 from public.audit_logs
+                  where action = 'delete_student' and target_id = tests.id('intern.gp')::text),
+  'the intern deletion is audited with the number of days removed');
+select tests.ok(exists (select 1 from public.audit_logs where action = 'update_intern_details' and reason = 'moved site'),
+  'changes to intern details are audited');
+
+-- deactivated interns cannot sign
+select tests.login('super');
+set role authenticated;
+select public.set_account_status(tests.id('intern.kzn'), 'deactivated', 'left');
+reset role;
+select tests.login('intern.kzn');
+set role authenticated;
+select tests.throws('select public.sign_intern_day()', 'a deactivated intern cannot sign', '%not active%');
+reset role;
+
 \o
 \echo 'All access-control tests passed.'

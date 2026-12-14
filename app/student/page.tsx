@@ -2,6 +2,7 @@ import { AppShell } from "@/components/AppShell";
 import { SignRegister } from "@/components/SignRegister";
 import { SessionWatcher } from "@/components/SessionWatcher";
 import { StatusPill } from "@/components/StatusPill";
+import { redirect } from "next/navigation";
 import { formatDate, formatTime, todayLocal } from "@/lib/format";
 import { getViewer } from "@/lib/session";
 import { createClient } from "@/lib/supabase/server";
@@ -9,8 +10,9 @@ import type { ClassRow, Entry, Session } from "@/lib/types";
 
 export default async function StudentPage() {
   const viewer = await getViewer();
-  const supabase = await createClient();
   const profile = viewer.profile;
+  if (profile?.participant_type === "intern") redirect("/intern");
+  const supabase = await createClient();
 
   const { data: membership } = await supabase
     .from("class_memberships")

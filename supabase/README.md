@@ -14,6 +14,8 @@ Supabase dashboard; add a new migration instead.
 | `20261213180000_deactivation_and_stale_registers.sql` | Deactivated or pending accounts lose staff powers; a register can only be signed on its own day, and a forgotten one is closed when the next is opened or by the nightly 23:59 job (pg_cron) |
 | `20261213190000_class_code_and_privacy.sql` | 4-digit classroom code per register (changes every 10 minutes, 10 wrong tries lock a student until unlocked); location optional via `require_location`; privacy policy acceptance |
 | `20261213200000_admin_password_reset.sql` | Super admin gives a student or non-admin staff member a temporary password (no email needed); they must choose their own at next sign-in |
+| `20261213210000_admin_delete_student.sql` | Super admin permanently deletes a student account and its attendance (test accounts, POPIA erasure requests) |
+| `20261214180000_delete_registers_and_entries.sql` | Super admin deletes a register or a single attendance record captured by mistake (soft delete: hidden everywhere, listed under Deleted items, restorable, audited) |
 
 ## Rules the database enforces
 
@@ -37,8 +39,11 @@ Supabase dashboard; add a new migration instead.
 - Nobody can sign before accepting the privacy policy.
 - Staff powers need two-step sign-in (authenticator app) while
   `require_staff_mfa` is on.
-- Nothing is deleted: accounts are deactivated, and history is protected by
-  foreign keys. Privileged actions are written to `audit_logs`.
+- Accounts are normally deactivated, and history is protected by foreign
+  keys. Only the Super Administrator can delete: a student account
+  (permanent), or a register or attendance record (soft delete, hidden by
+  Row Level Security and restorable). Privileged actions are written to
+  `audit_logs`.
 
 ## First-time setup
 

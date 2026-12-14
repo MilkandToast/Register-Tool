@@ -604,5 +604,104 @@ select tests.ok(not exists (select 1 from auth.users where id = tests.id('stu.te
 select tests.ok(exists (select 1 from public.audit_logs where action = 'delete_student'),
   'the deletion is audited');
 
+-- ---------- 12. Super admin deletes and restores registers and records ----------
+
+select tests.login('fac.sys');
+set role authenticated;
+select tests.throws($$select public.admin_delete_session((select id from sys_session), 'wrong register')$$,
+  'facilitator cannot delete a register', '%super administrator%');
+reset role;
+select tests.login('manager');
+set role authenticated;
+select tests.throws($$select public.admin_delete_session((select id from sys_session), 'wrong register')$$,
+  'manager cannot delete a register', '%super administrator%');
+select tests.throws($$select * from public.admin_list_deleted()$$,
+  'manager cannot list deleted items', '%super administrator%');
+reset role;
+
+create temp table sys_entry as
+  select id from public.attendance_entries
+   where session_id = (select id from sys_session) and student_id = tests.id('stu.sys');
+grant select on sys_entry to authenticated;
+
+select tests.login('super');
+set role authenticated;
+select tests.throws($$select public.admin_delete_session((select id from sys_session), 'no')$$,
+  'deleting a register needs a reason', '%reason%');
+create temp table open_reg as
+  select * from public.open_session((select id from public.classes where code = 'SYS'), 'Open test');
+select public.correct_entry((select id from open_reg), tests.id('stu.sys2'), 'excused', 'On leave today');
+select tests.throws($$select public.admin_delete_entry((select id from public.attendance_entries where session_id = (select id from open_reg)), 'signed by mistake')$$,
+  'a record can''t be deleted from a register that is still open', '%Close the register%');
+select public.admin_delete_entry((select id from sys_entry), 'Signed the wrong register');
+select tests.throws($$select public.admin_delete_entry((select id from sys_entry), 'again please')$$,
+  'a record can''t be deleted twice', '%already deleted%');
+select tests.ok((select count(*) from public.admin_list_deleted() where kind = 'record' and id = (select id from sys_entry)) = 1,
+  'the deleted record is listed for the super admin');
+reset role;
+
+select tests.login('fac.sys');
+set role authenticated;
+select tests.ok(tests.count($$select 1 from public.attendance_entries where id = (select id from sys_entry)$$) = 0,
+  'facilitator no longer sees the deleted record');
+select tests.throws($$select public.correct_entry((select id from sys_session), tests.id('stu.sys'), 'absent', 'fix the record')$$,
+  'a deleted record can''t be corrected', '%was deleted%');
+select tests.throws($$select * from public.admin_list_deleted()$$,
+  'facilitator cannot list deleted items', '%super administrator%');
+reset role;
+select tests.login('stu.sys');
+set role authenticated;
+select tests.ok(tests.count($$select 1 from public.attendance_entries where id = (select id from sys_entry)$$) = 0,
+  'student no longer sees the deleted record');
+reset role;
+
+select tests.login('super');
+set role authenticated;
+select public.admin_restore_entry((select id from sys_entry));
+select tests.ok(tests.count($$select 1 from public.attendance_entries where id = (select id from sys_entry)$$) = 1,
+  'a restored record is visible again');
+
+create temp table sys_counts as
+  select count(*) as n from public.attendance_entries where session_id = (select id from sys_session);
+select public.admin_delete_session((select id from sys_session), 'Opened for the wrong class');
+select tests.ok(tests.count($$select 1 from public.attendance_sessions where id = (select id from sys_session)$$) = 0,
+  'a deleted register is hidden, even from the super admin''s normal views');
+select tests.ok((select records from public.admin_list_deleted() where kind = 'register' and id = (select id from sys_session)) = (select n from sys_counts),
+  'the deleted register is listed with its number of records');
+-- deleting today's open register closes it, so a fresh one can be opened
+select tests.ok((select status from public.admin_delete_session((select id from open_reg), 'Test register')) = 'closed'
+  and (select count(*) from public.open_session((select id from public.classes where code = 'SYS'), 'Redo')) = 1,
+  'an open register is closed when deleted, and a new one can be opened in its place');
+reset role;
+
+select tests.login('fac.sys');
+set role authenticated;
+select tests.ok(tests.count($$select 1 from public.attendance_sessions where id = (select id from sys_session)$$) = 0
+  and tests.count($$select 1 from public.attendance_entries where session_id = (select id from sys_session)$$) = 0,
+  'facilitator sees neither the deleted register nor its records');
+select tests.throws($$select public.correct_entry((select id from sys_session), tests.id('stu.sys2'), 'absent', 'fix the record')$$,
+  'a deleted register can''t be corrected', '%was deleted%');
+reset role;
+select tests.login('manager');
+set role authenticated;
+select tests.ok(tests.count($$select 1 from public.attendance_entries where session_id = (select id from sys_session)$$) = 0,
+  'manager does not see records of a deleted register');
+reset role;
+select tests.login('stu.sys');
+set role authenticated;
+select tests.ok(tests.count($$select 1 from public.attendance_entries where session_id = (select id from sys_session)$$) = 0,
+  'student does not see their record in a deleted register');
+reset role;
+
+select tests.login('super');
+set role authenticated;
+select public.admin_restore_session((select id from sys_session), 'Deleted by mistake');
+select tests.ok(tests.count($$select 1 from public.attendance_entries where session_id = (select id from sys_session)$$) = (select n from sys_counts),
+  'restoring a register brings back all of its records');
+reset role;
+select tests.ok((select count(*) from public.audit_logs
+                  where action in ('delete_entry', 'restore_entry', 'delete_session', 'restore_session')) = 5,
+  'every delete and restore is audited');
+
 \o
 \echo 'All access-control tests passed.'

@@ -3,6 +3,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { DeleteStudent } from "@/components/admin/DeleteStudent";
 import { ResetPassword } from "@/components/admin/ResetPassword";
+import { RosterImport } from "@/components/admin/RosterImport";
 import { StudentBulkBar } from "@/components/admin/StudentBulkBar";
 import { formatDate, formatDateTime, todayLocal } from "@/lib/format";
 import { isValidMentorName, recentDays } from "@/lib/intern";
@@ -32,15 +33,21 @@ export function InternsAdmin({ isSuper }: { isSuper: boolean }) {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [failures, setFailures] = useState<string[]>([]);
+  const [showImport, setShowImport] = useState(false);
+  // emails on the roster (active), and how many people it lists
+  const [roster, setRoster] = useState<{ emails: Set<string>; count: number }>({ emails: new Set(), count: 0 });
 
   const load = useCallback(async () => {
-    const [p, r] = await Promise.all([
+    const [p, r, ro] = await Promise.all([
       supabase.from("profiles").select("*").eq("participant_type", "intern").order("surname"),
       supabase.from("regions").select("*").order("sort_order"),
+      supabase.from("intern_roster").select("email, other_email, status"),
     ]);
     if (p.error || r.error) return setError((p.error ?? r.error)!.message);
     setInterns(p.data as Intern[]);
     setRegions(r.data as Region[]);
+    const active = ((ro.data ?? []) as { email: string | null; other_email: string | null; status: string }[]).filter((x) => x.status === "active");
+    setRoster({ emails: new Set(active.flatMap((x) => [x.email, x.other_email]).filter((x): x is string => !!x)), count: active.length });
   }, [supabase]);
 
   useEffect(() => {
@@ -106,7 +113,24 @@ export function InternsAdmin({ isSuper }: { isSuper: boolean }) {
             {regions.map((r) => <option key={r.id} value={r.id}>{r.name} ({regionCount(r.id)})</option>)}
           </select>
         </div>
+        {isSuper && (
+          <button className="btn-secondary" onClick={() => setShowImport((v) => !v)} title={`${roster.count} interns on the roster`}>
+            {showImport ? "Close import" : "Import roster"}
+          </button>
+        )}
       </div>
+
+      {isSuper && showImport && (
+        <RosterImport
+          regions={regions}
+          onDone={async (text) => {
+            setShowImport(false);
+            setError("");
+            setNotice(text);
+            await load();
+          }}
+        />
+      )}
 
       {pendingCount > 0 && status !== "pending" && (
         <button className="alert-info w-full text-left" onClick={() => setStatus("pending")}>
@@ -172,7 +196,12 @@ export function InternsAdmin({ isSuper }: { isSuper: boolean }) {
                   <td>{p.work_location}</td>
                   <td>{p.department}</td>
                   <td>{p.mentor_name}</td>
-                  <td><span className={`pill ${STATUS_CLASS[p.status]}`}>{STATUS_LABEL[p.status]}</span></td>
+                  <td>
+                    <span className={`pill ${STATUS_CLASS[p.status]}`}>{STATUS_LABEL[p.status]}</span>
+                    {p.status === "pending" && roster.count > 0 && !roster.emails.has(p.email) && (
+                      <div className="mt-1 text-xs text-amber-700" title="Their email is not on the imported roster">Not on roster</div>
+                    )}
+                  </td>
                   <td className="whitespace-nowrap text-right text-sm">
                     {isSuper && p.status === "pending" && (
                       <button

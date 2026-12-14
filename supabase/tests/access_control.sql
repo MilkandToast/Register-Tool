@@ -893,5 +893,99 @@ set role authenticated;
 select tests.throws('select public.sign_intern_day()', 'a deactivated intern cannot sign', '%not active%');
 reset role;
 
+-- ---------- 14. Intern roster ----------
+
+-- a waiting intern who is on the sheet, one who isn't, one who will resign
+insert into auth.users (email, raw_user_meta_data) values
+  ('roster.wait@tcmacademy.co.za', jsonb_build_object('participant_type','intern','first_name','Wait','surname','Ing',
+    'employee_number','RW100','region_id',(select id from public.regions where name = 'KZN'),
+    'work_location','Durban','department','IT','mentor_name','Jane Doe')),
+  ('roster.none@tcmacademy.co.za', jsonb_build_object('participant_type','intern','first_name','Not','surname','Listed',
+    'employee_number','RN100','region_id',(select id from public.regions where name = 'KZN'),
+    'work_location','Durban','department','IT','mentor_name','Jane Doe')),
+  ('roster.quit@tcm.co.za', jsonb_build_object('participant_type','intern','first_name','Will','surname','Quit',
+    'employee_number','RQ100','region_id',(select id from public.regions where name = 'Gauteng'),
+    'work_location','Midrand','department','IT','mentor_name','Jane Doe'));
+insert into tests.people (name, id)
+select split_part(email, '@', 1), id from auth.users where email like 'roster.%';
+update public.profiles set status = 'active' where id = tests.id('roster.quit');
+
+select tests.login('fac.sys');
+set role authenticated;
+select tests.throws($$select public.import_intern_roster('[]'::jsonb)$$, 'a facilitator cannot import the roster', '%super administrator%');
+select tests.ok(tests.count('select 1 from public.intern_roster') = 0, 'a facilitator cannot read the roster');
+reset role;
+select tests.login('manager');
+set role authenticated;
+select tests.throws($$select public.import_intern_roster('[]'::jsonb)$$, 'the manager cannot import the roster', '%super administrator%');
+reset role;
+select tests.login(null);
+set role anon;
+select tests.throws($$select public.import_intern_roster('[]'::jsonb)$$, 'anon cannot import the roster', '%permission denied%');
+reset role;
+
+select tests.login('super');
+set role authenticated;
+select tests.throws($$select public.import_intern_roster('[{"email":"x@gmail.com","employee_number":"X1","status":"active"}]'::jsonb)$$,
+  'the roster only takes TCM email addresses', '%intern_roster_email_check%');
+create temp table import1 as select public.import_intern_roster(jsonb_build_array(
+  jsonb_build_object('email','Roster.Wait@TCMAcademy.co.za','employee_number','rw100','first_name','Wait','surname','Ing','region','Gauteng','status','active'),
+  jsonb_build_object('email','roster.new@tcmacademy.co.za','employee_number','RNEW1','first_name','New','surname','Person','region','Western Cape','status','active'),
+  jsonb_build_object('email',null,'employee_number','RQ100','first_name','Will','surname','Quit','region','Gauteng','status','resigned')
+), 'December sheet') as r;
+reset role;
+select tests.ok((select (r ->> 'added')::int = 3 and (r ->> 'approved')::int = 1 and (r ->> 'deactivated')::int = 1 from import1),
+  'import adds rows, approves a matching waiting intern and deactivates a resigned one');
+select tests.ok((select status = 'active' from public.profiles where id = tests.id('roster.wait')),
+  'a waiting intern on the roster is approved');
+select tests.ok((select status = 'pending' from public.profiles where id = tests.id('roster.none')),
+  'an intern who is not on the roster still waits for approval');
+select tests.ok((select status = 'deactivated' from public.profiles where id = tests.id('roster.quit')),
+  'a resigned intern is deactivated (matched by MAN number)');
+select tests.ok((select email from public.intern_roster where employee_number = 'RW100') = 'roster.wait@tcmacademy.co.za',
+  'roster emails and MAN numbers are normalised');
+select tests.ok(exists (select 1 from public.audit_logs where action = 'import_intern_roster' and reason = 'December sheet'),
+  'the import is audited');
+
+select tests.login('super');
+set role authenticated;
+create temp table import2 as select public.import_intern_roster(jsonb_build_array(
+  jsonb_build_object('email','roster.wait@tcmacademy.co.za','employee_number','RW100','first_name','Wait','surname','Ing','region','Gauteng','status','active'),
+  jsonb_build_object('email','roster.new@tcmacademy.co.za','employee_number','RNEW1','first_name','New','surname','Persons','region','Western Cape','status','active')
+)) as r;
+reset role;
+select tests.ok((select (r ->> 'added')::int = 0 and (r ->> 'updated')::int = 1 and (r ->> 'unchanged')::int = 1 from import2),
+  're-importing adds nothing twice and only updates what changed');
+
+-- sign-up matching: email and MAN number must both match
+insert into auth.users (email, raw_user_meta_data) values
+  ('roster.new@tcmacademy.co.za', jsonb_build_object('participant_type','intern','first_name','New','surname','Person',
+    'employee_number','rnew1','region_id',(select id from public.regions where name = 'KZN'),
+    'work_location','Cape Town CBD','department','IT','mentor_name','Jane Doe'));
+select tests.ok((select status = 'active' and region_id = (select id from public.regions where name = 'Western Cape')
+                 from public.profiles where email = 'roster.new@tcmacademy.co.za'),
+  'signing up with an email and MAN number on the roster is approved straight away, in the roster''s region');
+delete from public.intern_roster where email = 'roster.wait@tcmacademy.co.za';
+insert into public.intern_roster (email, employee_number, region_id) values
+  ('roster.other@tcm.co.za', 'ROTH1', (select id from public.regions where name = 'KZN'));
+insert into auth.users (email, raw_user_meta_data) values
+  ('roster.other@tcm.co.za', jsonb_build_object('participant_type','intern','first_name','Other','surname','One',
+    'employee_number','WRONG1','region_id',(select id from public.regions where name = 'KZN'),
+    'work_location','Durban','department','IT','mentor_name','Jane Doe'));
+select tests.ok((select status = 'pending' from public.profiles where email = 'roster.other@tcm.co.za'),
+  'a roster email with a different MAN number is not approved automatically');
+insert into auth.users (email, raw_user_meta_data) values
+  ('roster.student@tcmacademy.co.za', jsonb_build_object('first_name','Class','surname','Room','employee_number','ROTH2','cellphone','+27821230000'));
+select tests.ok((select status = 'pending' and participant_type = 'student' from public.profiles where email = 'roster.student@tcmacademy.co.za'),
+  'classroom sign-ups are not affected by the roster');
+insert into public.intern_roster (email, other_email, employee_number, region_id) values
+  ('roster.two@tcmacademy.co.za', 'roster.two@tcm.co.za', 'RTWO1', (select id from public.regions where name = 'KZN'));
+insert into auth.users (email, raw_user_meta_data) values
+  ('roster.two@tcm.co.za', jsonb_build_object('participant_type','intern','first_name','Two','surname','Mails',
+    'employee_number','RTWO1','region_id',(select id from public.regions where name = 'KZN'),
+    'work_location','Durban','department','IT','mentor_name','Jane Doe'));
+select tests.ok((select status = 'active' from public.profiles where email = 'roster.two@tcm.co.za'),
+  'an intern listed with two email addresses is matched on either');
+
 \o
 \echo 'All access-control tests passed.'

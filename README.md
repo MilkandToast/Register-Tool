@@ -82,7 +82,7 @@ SMTP in Supabase, and switch **Confirm email** back on.
 ## Free-plan housekeeping
 
 - Supabase keeps no backups on the free plan. The super admin downloads each
-  day's registers (History > Daily backup, PDF with signatures and Excel) and
+  day's registers (History > Daily backup, PDF with signatures and Excel; all groups, one class or one intern region) and
   keeps the files as TCM's backup.
 - Supabase pauses a free project after 7 days without activity (for example
   over the December shutdown). Restore it from the Supabase dashboard; no data

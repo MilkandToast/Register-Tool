@@ -9,7 +9,7 @@ import { formatDate, formatTime, todayLocal } from "@/lib/format";
 import { loadInternRegister } from "@/lib/intern-data";
 import { loadRoster, type RosterRow } from "@/lib/staff-data";
 import { createClient } from "@/lib/supabase/client";
-import type { ClassRow, Session } from "@/lib/types";
+import type { ClassRow, Region, Session } from "@/lib/types";
 
 function daysAgo(n: number): string {
   const d = new Date();
@@ -21,7 +21,22 @@ type SessionWithCounts = Session & { signed: number; total: number };
 
 const XLSX_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
-export function HistoryBrowser({ classes, manageable, isSuper = false }: { classes: ClassRow[]; manageable: string[]; isSuper?: boolean }) {
+// "all", "class:<id>" or "region:<id>"
+type BackupGroup = string;
+
+const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+
+export function HistoryBrowser({
+  classes,
+  manageable,
+  isSuper = false,
+  regions = [],
+}: {
+  classes: ClassRow[];
+  manageable: string[];
+  isSuper?: boolean;
+  regions?: Region[];
+}) {
   const supabase = useMemo(() => createClient(), []);
   const [classId, setClassId] = useState<string>("all");
   const [from, setFrom] = useState(daysAgo(30));
@@ -36,6 +51,7 @@ export function HistoryBrowser({ classes, manageable, isSuper = false }: { class
   const [notice, setNotice] = useState("");
   const [showDeleted, setShowDeleted] = useState(false);
   const [day, setDay] = useState(todayLocal());
+  const [group, setGroup] = useState<BackupGroup>("all");
 
   const classById = useMemo(() => new Map(classes.map((c) => [c.id, c])), [classes]);
 
@@ -149,23 +165,32 @@ export function HistoryBrowser({ classes, manageable, isSuper = false }: { class
     return exportFile("xlsx", list, one ? `register-${classById.get(one.class_id)?.code}-${one.session_date}` : `attendance-${from}-to-${to}`);
   }
 
-  // Daily backup: every register of one day that this person can see,
-  // and the intern register for that day (super admin and manager only).
+  // Daily backup for one day: every register this person can see and the
+  // intern register (super admin and manager only), or just one group.
   async function exportDay(kind: "pdf" | "xlsx") {
     setBusy(`day-${kind}`);
     setError("");
     setNotice("");
+    const [type, id] = group.split(":");
+    const cls = type === "class" ? classById.get(id) : undefined;
+    const region = type === "region" ? regions.find((r) => r.id === id) : undefined;
+    const label = cls?.name ?? (region ? `${region.name} interns` : "");
     try {
       const [{ data, error }, interns] = await Promise.all([
-        supabase.from("attendance_sessions").select("*").eq("session_date", day).order("opened_at"),
-        loadInternRegister(supabase, day, kind === "pdf"),
+        region
+          ? Promise.resolve({ data: [] as Session[], error: null })
+          : cls
+            ? supabase.from("attendance_sessions").select("*").eq("session_date", day).eq("class_id", cls.id).order("opened_at")
+            : supabase.from("attendance_sessions").select("*").eq("session_date", day).order("opened_at"),
+        cls ? Promise.resolve([] as InternExportSection[]) : loadInternRegister(supabase, day, kind === "pdf", region?.id),
       ]);
       if (error) throw new Error(error.message);
       if (!data?.length && !interns.length) {
         setBusy("");
-        return setError(`There are no registers on ${formatDate(day)}.`);
+        return setError(label ? `There is no ${label} register on ${formatDate(day)}.` : `There are no registers on ${formatDate(day)}.`);
       }
-      await exportFile(kind, (data ?? []) as Session[], `registers-${day}`, `day-${kind}`, interns);
+      const name = label ? `register-${slug(region ? region.name : cls!.name)}-${day}` : `registers-${day}`;
+      await exportFile(kind, (data ?? []) as Session[], name, `day-${kind}`, interns);
     } catch (e) {
       setBusy("");
       setError((e as Error).message);
@@ -211,7 +236,23 @@ export function HistoryBrowser({ classes, manageable, isSuper = false }: { class
       <div className="card flex flex-wrap items-end gap-3">
         <div className="min-w-48 flex-1">
           <p className="font-semibold">Daily backup</p>
-          <p className="text-xs text-slate-500">Every register of one day with signatures, including the intern register. Download it at the end of each day and keep the files safe.</p>
+          <p className="text-xs text-slate-500">Registers of one day with signatures: all groups, one class or one intern region. Download them at the end of each day and keep the files safe.</p>
+        </div>
+        <div>
+          <label className="label" htmlFor="backup-group">Group</label>
+          <select id="backup-group" className="input" value={group} onChange={(e) => setGroup(e.target.value)}>
+            <option value="all">All groups</option>
+            {classes.length > 0 && (
+              <optgroup label="Classes">
+                {classes.map((c) => <option key={c.id} value={`class:${c.id}`}>{c.name}</option>)}
+              </optgroup>
+            )}
+            {regions.length > 0 && (
+              <optgroup label="Interns by region">
+                {regions.map((r) => <option key={r.id} value={`region:${r.id}`}>{r.name}</option>)}
+              </optgroup>
+            )}
+          </select>
         </div>
         <div>
           <label className="label" htmlFor="backup-day">Day</label>

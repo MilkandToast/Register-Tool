@@ -24,8 +24,8 @@ through a database function that checks who is calling.
 | Student | `/student` | Register status, classroom code, signature pad (phone or PC), confirmation, own history |
 | Staff | `/mfa` | Two-step sign-in with an authenticator app (required for staff) |
 | Facilitator, super admin | `/staff` | Open/close the register, classroom code (projector view), live roster, corrections, unlock after wrong codes |
-| All staff | `/staff/history` | Past registers, search, PDF and Excel export |
-| Manager (read-only), super admin | `/admin` | Approve students, assign classes, add or deactivate staff and admins, geofence settings, audit log |
+| All staff | `/staff/history` | Past registers, search, PDF and Excel export, and the daily backup (every register of one day) |
+| Manager (read-only), super admin | `/admin` | Approve students, assign classes, add or deactivate staff and admins, geofence settings, storage meter, audit log |
 
 ## Run it locally
 
@@ -74,7 +74,13 @@ SMTP in Supabase, and switch **Confirm email** back on.
 
 ## Free-plan housekeeping
 
-- Supabase pauses a free project after 7 days without activity, and keeps no
-  backups. Add a daily keep-alive and a weekly `pg_dump` (GitHub Actions)
-  before the holidays.
+- Supabase keeps no backups on the free plan. The super admin downloads each
+  day's registers (History > Daily backup, PDF with signatures and Excel) and
+  keeps the files as TCM's backup.
+- Supabase pauses a free project after 7 days without activity (for example
+  over the December shutdown). Restore it from the Supabase dashboard; no data
+  is lost.
+- Admin > Settings shows how much of the free file storage (1 GB) and database
+  (500 MB) is used, and turns red at 80%. Signatures are saved as small PNGs
+  (about 5 KB each), so 1 GB holds well over 100,000 of them.
 - The old static check-in app is kept in `legacy-static/` for reference only.

@@ -140,22 +140,15 @@ export async function buildRegisterPdf(sessions: ExportSession[]): Promise<Uint8
       y -= rowH;
     }
 
-    // totals and verification
-    if (y < M + 130) {
+    // totals
+    if (y < M + 70) {
       page = pdf.addPage([W, H]);
       y = H - M;
     }
     y -= 18;
     const signed = session.rows.filter((r) => r.status === "signed").length;
     text(page, `Signed: ${signed} of ${session.rows.length}`, M, y, 10, bold);
-    y -= 28;
-    for (const role of ["Facilitator", "Manager"]) {
-      text(page, `${role} verification — Name:`, M, y, 9);
-      page.drawLine({ start: { x: M + 140, y: y - 2 }, end: { x: M + 300, y: y - 2 }, thickness: 0.5 });
-      text(page, "Signature:", M + 310, y, 9);
-      page.drawLine({ start: { x: M + 360, y: y - 2 }, end: { x: W - M, y: y - 2 }, thickness: 0.5 });
-      y -= 26;
-    }
+    y -= 22;
     text(page, "Signing times are server-recorded in South African time (SAST). Signature images are as captured on the student's device;", M, y, 7, font, rgb(0.4, 0.4, 0.45));
     y -= 9;
     text(page, "this report does not constitute an advanced electronic signature.", M, y, 7, font, rgb(0.4, 0.4, 0.45));

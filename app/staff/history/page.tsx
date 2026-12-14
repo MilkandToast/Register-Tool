@@ -16,7 +16,7 @@ export default async function HistoryPage() {
   const manageable = (classes ?? []).filter((c) => isSuper || own.has(c.id)).map((c) => c.id as string);
   return (
     <AppShell viewer={viewer} wide>
-      <HistoryBrowser classes={(classes ?? []) as ClassRow[]} manageable={manageable} />
+      <HistoryBrowser classes={(classes ?? []) as ClassRow[]} manageable={manageable} isSuper={isSuper} />
     </AppShell>
   );
 }

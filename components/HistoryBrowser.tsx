@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { ConfirmDelete } from "@/components/ConfirmDelete";
+import { DeletedItems } from "@/components/DeletedItems";
 import { RosterTable } from "@/components/RosterTable";
 import { buildRegisterPdf, buildRegisterXlsx, downloadBytes, type ExportSession } from "@/lib/exports";
 import { formatDate, formatTime, todayLocal } from "@/lib/format";
@@ -16,7 +18,7 @@ function daysAgo(n: number): string {
 
 type SessionWithCounts = Session & { signed: number; total: number };
 
-export function HistoryBrowser({ classes, manageable }: { classes: ClassRow[]; manageable: string[] }) {
+export function HistoryBrowser({ classes, manageable, isSuper = false }: { classes: ClassRow[]; manageable: string[]; isSuper?: boolean }) {
   const supabase = useMemo(() => createClient(), []);
   const [classId, setClassId] = useState<string>("all");
   const [from, setFrom] = useState(daysAgo(30));
@@ -28,6 +30,8 @@ export function HistoryBrowser({ classes, manageable }: { classes: ClassRow[]; m
   const [names, setNames] = useState<Record<string, string>>({});
   const [error, setError] = useState("");
   const [busy, setBusy] = useState("");
+  const [notice, setNotice] = useState("");
+  const [showDeleted, setShowDeleted] = useState(false);
 
   const classById = useMemo(() => new Map(classes.map((c) => [c.id, c])), [classes]);
 
@@ -142,6 +146,16 @@ export function HistoryBrowser({ classes, manageable }: { classes: ClassRow[]; m
     setBusy("");
   }
 
+  async function deleteRegister(s: Session, reason: string): Promise<string | null> {
+    const { error } = await supabase.rpc("admin_delete_session", { p_session_id: s.id, p_reason: reason });
+    if (error) return error.message;
+    setSelected(null);
+    setRows([]);
+    setNotice(`The ${classById.get(s.class_id)?.name ?? ""} register for ${formatDate(s.session_date)} was deleted. You can restore it from Deleted items.`);
+    await loadSessions();
+    return null;
+  }
+
   const term = search.trim().toLowerCase();
   const visibleRows = term
     ? rows.filter((r) => `${r.firstName} ${r.surname} ${r.employeeNumber ?? ""}`.toLowerCase().includes(term))
@@ -149,7 +163,24 @@ export function HistoryBrowser({ classes, manageable }: { classes: ClassRow[]; m
 
   return (
     <div className="space-y-4">
-      <h1 className="text-2xl font-semibold tracking-tight">Attendance history</h1>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-2xl font-semibold tracking-tight">Attendance history</h1>
+        {isSuper && (
+          <button className="btn-secondary" onClick={() => setShowDeleted((v) => !v)}>
+            {showDeleted ? "Hide deleted items" : "Deleted items"}
+          </button>
+        )}
+      </div>
+
+      {isSuper && showDeleted && (
+        <DeletedItems
+          classes={classes}
+          onRestored={() => {
+            loadSessions();
+            if (selected) openSession(selected);
+          }}
+        />
+      )}
 
       <div className="card grid grid-cols-2 gap-3 md:grid-cols-4">
         <div className="col-span-2 md:col-span-1">
@@ -174,6 +205,7 @@ export function HistoryBrowser({ classes, manageable }: { classes: ClassRow[]; m
       </div>
 
       {error && <p className="alert-error">{error}</p>}
+      {notice && <p className="alert-success">{notice}</p>}
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[22rem_1fr]">
         <div className="card max-h-[70vh] overflow-y-auto p-0">
@@ -212,6 +244,19 @@ export function HistoryBrowser({ classes, manageable }: { classes: ClassRow[]; m
                 <div className="flex gap-2">
                   <button className="btn-primary" disabled={!!busy} onClick={() => exportPdf([selected])}>{busy === "pdf" ? "Building..." : "PDF"}</button>
                   <button className="btn-secondary" disabled={!!busy} onClick={() => exportXlsx([selected])}>{busy === "xlsx" ? "Building..." : "Excel"}</button>
+                  {isSuper && (
+                    <ConfirmDelete
+                      key={selected.id}
+                      buttonLabel="Delete register"
+                      warning={
+                        <p>
+                          Delete this whole register and its {rows.length} {rows.length === 1 ? "record" : "records"}? It disappears from history, exports and
+                          students&apos; own records{selected.status === "open" ? ", and it is closed now without marking anyone absent" : ""}. You can restore it later from Deleted items.
+                        </p>
+                      }
+                      onConfirm={(reason) => deleteRegister(selected, reason)}
+                    />
+                  )}
                 </div>
               </div>
               <div className="p-4 pb-0">
@@ -221,7 +266,9 @@ export function HistoryBrowser({ classes, manageable }: { classes: ClassRow[]; m
                 rows={visibleRows}
                 sessionId={selected.id}
                 canCorrect={manageable.includes(selected.class_id)}
-                onChanged={() => {
+                canDelete={isSuper && selected.status === "closed"}
+                onChanged={(msg) => {
+                  if (msg) setNotice(msg);
                   openSession(selected);
                   loadSessions();
                 }}

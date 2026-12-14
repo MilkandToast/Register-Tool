@@ -3,8 +3,10 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { ResetPassword } from "@/components/admin/ResetPassword";
 import { DeleteStudent } from "@/components/admin/DeleteStudent";
+import { StudentBulkBar } from "@/components/admin/StudentBulkBar";
 import { StatusPill } from "@/components/StatusPill";
-import { formatDate, formatDateTime, formatTime, isValidCellphone, normaliseCellphone } from "@/lib/format";
+import { buildStudentListXlsx, downloadBytes } from "@/lib/exports";
+import { formatDate, formatDateTime, formatTime, isValidCellphone, normaliseCellphone, todayLocal } from "@/lib/format";
 import { createClient } from "@/lib/supabase/client";
 import type { AppRole, ClassRow, Profile } from "@/lib/types";
 
@@ -42,6 +44,9 @@ export function PeopleAdmin({
   const [addEmail, setAddEmail] = useState("");
   const [addRole, setAddRole] = useState<AppRole>("facilitator");
   const [confirmDeactivate, setConfirmDeactivate] = useState<string | null>(null);
+  const [classFilter, setClassFilter] = useState<string>("all");
+  const [selected, setSelected] = useState<Set<string>>(() => new Set());
+  const [failures, setFailures] = useState<string[]>([]);
 
   const load = useCallback(async () => {
     const [profiles, roles, memberships, access] = await Promise.all([
@@ -79,8 +84,40 @@ export function PeopleAdmin({
   const list = people
     .filter((p) => (mode === "students" ? p.roles.includes("student") && !isStaffPerson(p) : isStaffPerson(p)))
     .filter((p) => mode === "staff" || filter === "all" || p.status === filter)
+    .filter((p) => mode === "staff" || classFilter === "all" || (classFilter === "none" ? !p.classId : p.classId === classFilter))
     .filter((p) => !term || `${p.first_name} ${p.surname} ${p.employee_number ?? ""} ${p.email}`.toLowerCase().includes(term));
-  const pendingCount = people.filter((p) => p.roles.includes("student") && !isStaffPerson(p) && p.status === "pending").length;
+  const students = people.filter((p) => p.roles.includes("student") && !isStaffPerson(p));
+  const pendingCount = students.filter((p) => p.status === "pending").length;
+  const classCount = (id: string | null) => students.filter((p) => p.classId === id).length;
+  const selectedVisible = list.filter((p) => selected.has(p.id));
+  const allVisibleSelected = list.length > 0 && selectedVisible.length === list.length;
+  const className = (id: string | null) => classes.find((c) => c.id === id)?.name ?? "";
+
+  function toggle(id: string) {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  async function exportList() {
+    const bytes = await buildStudentListXlsx(
+      list.map((p) => ({
+        firstName: p.first_name,
+        surname: p.surname,
+        employeeNumber: p.employee_number,
+        email: p.email,
+        cellphone: p.cellphone,
+        className: className(p.classId),
+        status: p.status === "pending" ? "Waiting" : p.status === "active" ? "Active" : "Deactivated",
+        joined: p.created_at.slice(0, 10),
+      })),
+    );
+    const cls = classFilter === "all" ? "all" : classFilter === "none" ? "no-class" : classes.find((c) => c.id === classFilter)?.code ?? "class";
+    downloadBytes(bytes, `students-${cls}-${todayLocal()}.xlsx`, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+  }
 
   async function addStaff(e: React.FormEvent) {
     e.preventDefault();
@@ -113,6 +150,21 @@ export function PeopleAdmin({
             </select>
           </div>
         )}
+        {mode === "students" && (
+          <div>
+            <label className="label" htmlFor="cf">Class</label>
+            <select id="cf" className="input" value={classFilter} onChange={(e) => setClassFilter(e.target.value)}>
+              <option value="all">All classes ({students.length})</option>
+              {classes.map((c) => <option key={c.id} value={c.id}>{c.name} ({classCount(c.id)})</option>)}
+              <option value="none">No class yet ({classCount(null)})</option>
+            </select>
+          </div>
+        )}
+        {mode === "students" && (
+          <button className="btn-secondary" disabled={list.length === 0} onClick={exportList} title="Download the students listed below as an Excel file">
+            Excel ({list.length})
+          </button>
+        )}
         {mode === "staff" && isSuper && (
           <form onSubmit={addStaff} className="flex min-w-72 flex-1 items-end gap-2">
             <div className="flex-1">
@@ -139,12 +191,44 @@ export function PeopleAdmin({
       )}
       {error && <p className="alert-error">{error}</p>}
       {notice && <p className="alert-success">{notice}</p>}
+      {failures.length > 0 && (
+        <div className="alert-error">
+          <ul className="list-disc pl-5">{failures.map((f) => <li key={f}>{f}</li>)}</ul>
+          <button className="mt-1 text-xs hover:underline" onClick={() => setFailures([])}>Dismiss</button>
+        </div>
+      )}
+      {mode === "students" && isSuper && selectedVisible.length > 0 && (
+        <StudentBulkBar
+          selected={selectedVisible.map((p) => ({ id: p.id, status: p.status, classId: p.classId, name: `${p.first_name} ${p.surname}`.trim() || p.email }))}
+          classes={classes}
+          onClear={() => setSelected(new Set())}
+          onDone={async (text, failed) => {
+            setError("");
+            setNotice(text);
+            setFailures(failed);
+            setSelected(new Set());
+            await load();
+          }}
+        />
+      )}
 
       <div className="card overflow-x-auto p-0">
         <table className="table">
           <thead>
             {mode === "students" ? (
-              <tr><th>Name</th><th>Employee no.</th><th>Cellphone</th><th>Status</th><th>Class</th><th></th></tr>
+              <tr>
+                {isSuper && (
+                  <th className="w-8">
+                    <input
+                      type="checkbox"
+                      aria-label="Select all listed students"
+                      checked={allVisibleSelected}
+                      onChange={() => setSelected(allVisibleSelected ? new Set() : new Set(list.map((p) => p.id)))}
+                    />
+                  </th>
+                )}
+                <th>Name</th><th>Employee no.</th><th>Cellphone</th><th>Status</th><th>Class</th><th></th>
+              </tr>
             ) : (
               <tr><th>Name</th><th>Email</th><th>Roles</th><th>Runs classes</th><th>Account</th></tr>
             )}
@@ -153,7 +237,12 @@ export function PeopleAdmin({
             {list.map((p) =>
               mode === "students" ? (
                 <Fragment key={p.id}>
-                  <tr>
+                  <tr className={selected.has(p.id) ? "bg-brand-50" : ""}>
+                    {isSuper && (
+                      <td>
+                        <input type="checkbox" aria-label={`Select ${p.first_name} ${p.surname}`} checked={selected.has(p.id)} onChange={() => toggle(p.id)} />
+                      </td>
+                    )}
                     <td>
                       <div className="font-medium">{p.first_name} {p.surname}</div>
                       <div className="text-xs text-slate-500">{p.email}</div>
@@ -201,7 +290,7 @@ export function PeopleAdmin({
                   </tr>
                   {expanded?.id === p.id && (
                     <tr>
-                      <td colSpan={6} className="bg-slate-50">
+                      <td colSpan={7} className="bg-slate-50">
                         {expanded.panel === "history" ? (
                           <StudentHistory studentId={p.id} classes={classes} />
                         ) : (
@@ -304,7 +393,7 @@ export function PeopleAdmin({
               ),
             )}
             {list.length === 0 && (
-              <tr><td colSpan={6} className="text-slate-600">Nobody matches.</td></tr>
+              <tr><td colSpan={7} className="text-slate-600">Nobody matches.</td></tr>
             )}
           </tbody>
         </table>

@@ -222,3 +222,49 @@ export function downloadBytes(bytes: Uint8Array | ArrayBuffer, filename: string,
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+
+export interface StudentListRow {
+  firstName: string;
+  surname: string;
+  employeeNumber: string | null;
+  email: string;
+  cellphone: string | null;
+  className: string;
+  status: string;
+  joined: string;
+}
+
+// The Admin > Students list (as filtered on screen) as a spreadsheet.
+export async function buildStudentListXlsx(rows: StudentListRow[]): Promise<ArrayBuffer> {
+  const ExcelJS = (await import("exceljs")).default;
+  const wb = new ExcelJS.Workbook();
+  wb.creator = "TCM Attendance";
+  const ws = wb.addWorksheet("Students", { views: [{ state: "frozen", ySplit: 1 }] });
+  ws.columns = [
+    { header: "Name", key: "first", width: 18 },
+    { header: "Surname", key: "surname", width: 20 },
+    { header: "Employee no.", key: "emp", width: 14 },
+    { header: "Email", key: "email", width: 30 },
+    { header: "Cellphone", key: "cell", width: 16 },
+    { header: "Class", key: "cls", width: 20 },
+    { header: "Status", key: "status", width: 14 },
+    { header: "Joined", key: "joined", width: 14 },
+  ];
+  for (const r of rows) {
+    ws.addRow({
+      first: r.firstName,
+      surname: r.surname,
+      emp: r.employeeNumber ?? "",
+      email: r.email,
+      cell: r.cellphone ?? "",
+      cls: r.className,
+      status: r.status,
+      joined: r.joined,
+    });
+  }
+  ws.getRow(1).font = { bold: true };
+  ws.getColumn("emp").numFmt = "@";
+  ws.getColumn("cell").numFmt = "@";
+  ws.autoFilter = { from: "A1", to: "H1" };
+  return wb.xlsx.writeBuffer() as Promise<ArrayBuffer>;
+}

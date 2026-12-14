@@ -15,12 +15,16 @@ async function inBatches<T, R>(items: T[], size: number, fn: (item: T) => Promis
 }
 
 // The intern register for one day, ready for the PDF or Excel backup.
-// Returns nothing for staff who can't see interns (facilitators).
+// Returns nothing for staff who can't see interns (facilitators). With a
+// region, only that region's section.
 export async function loadInternRegister(
   supabase: SupabaseClient,
   day: string,
   withSignatures: boolean,
+  regionId?: string,
 ): Promise<InternExportSection[]> {
+  // everyone is loaded even for one region, so an intern who moved region
+  // and signed under the old one isn't shown as absent in the new one
   const [profiles, days, regions] = await Promise.all([
     supabase
       .from("profiles")
@@ -63,7 +67,8 @@ export async function loadInternRegister(
     mentorName: d.mentor_name_snapshot ?? "",
   }));
 
-  const register = buildInternRegister(day, interns, signed);
+  const wanted = regionId ? regionById.get(regionId)?.name : undefined;
+  const register = buildInternRegister(day, interns, signed).filter((g) => !regionId || g.region === wanted);
   return Promise.all(
     register.map(async (g) => ({
       region: g.region,

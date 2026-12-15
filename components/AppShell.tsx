@@ -7,9 +7,17 @@ import { IdleLogout } from "./IdleLogout";
 export function navFor(viewer: Viewer): NavItem[] {
   const items: NavItem[] = [];
   const r = viewer.roles;
-  if (viewer.profile?.participant_type === "intern") items.push({ href: "/intern", label: "Attendance", short: "Today", icon: "attendance" });
-  else if (r.includes("student")) items.push({ href: "/student", label: "Register", short: "Register", icon: "register" });
-  if (r.includes("facilitator") || r.includes("super_admin") || r.includes("manager")) {
+  const staff = r.includes("facilitator") || r.includes("super_admin") || r.includes("manager");
+  // a learner's own history; named "My history" when the staff History is also in the menu
+  const mine = { label: "My history", short: staff ? "Mine" : "History", icon: "history" } as const;
+  if (viewer.profile?.participant_type === "intern") {
+    items.push({ href: "/intern", label: "Attendance", short: "Today", icon: "attendance" });
+    items.push({ href: "/intern/history", ...mine });
+  } else if (r.includes("student")) {
+    items.push({ href: "/student", label: "Register", short: "Register", icon: "register" });
+    items.push({ href: "/student/history", ...mine });
+  }
+  if (staff) {
     items.push({ href: "/staff", label: "Live register", short: "Live", icon: "live" });
     items.push({ href: "/staff/history", label: "History", short: "History", icon: "history" });
   }

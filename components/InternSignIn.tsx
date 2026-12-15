@@ -5,6 +5,8 @@ import { useState } from "react";
 import { formatDate, todayLocal } from "@/lib/format";
 import { internSignaturePath, newDayMessage, signErrorMessage } from "@/lib/intern";
 import { createClient } from "@/lib/supabase/client";
+import { SignatureField } from "./SignatureField";
+import { StatusCard } from "./StatusCard";
 import { useSignaturePad } from "./useSignaturePad";
 
 type Step = "ready" | "saving" | "done";
@@ -20,7 +22,7 @@ interface InternSignResult {
 // done. No code, no time-in and no location rule.
 export function InternSignIn({ userId, day }: { userId: string; day: string }) {
   const router = useRouter();
-  const { canvasRef, hasInk, clear, isEmpty, toBlob } = useSignaturePad();
+  const { canvasRef, hasInk, clear, undo, isEmpty, toBlob } = useSignaturePad();
   const [agreed, setAgreed] = useState(false);
   const [step, setStep] = useState<Step>("ready");
   const [error, setError] = useState("");
@@ -74,43 +76,26 @@ export function InternSignIn({ userId, day }: { userId: string; day: string }) {
 
   if (step === "done") {
     return (
-      <div className="card text-center">
-        <div className="mx-auto mb-2 flex h-12 w-12 items-center justify-center rounded-full bg-emerald-100 text-2xl text-emerald-700">✓</div>
-        <p className="text-lg font-semibold">You are marked present today</p>
-        <p className="mt-1 text-sm text-slate-600">{formatDate(day)}</p>
-      </div>
+      <StatusCard tone="green" kicker="Present" title="You're marked present today">
+        {formatDate(day)}
+      </StatusCard>
     );
   }
 
   const busy = step !== "ready";
   return (
-    <div className="card space-y-4">
-      <div>
-        <p className="text-sm font-semibold uppercase tracking-wide text-emerald-700">Today</p>
-        <p className="text-lg font-semibold">{formatDate(day)}</p>
-      </div>
-
+    <div className="card space-y-5">
       <label className="flex items-start gap-3 rounded-lg bg-slate-50 p-3 text-sm">
-        <input type="checkbox" className="mt-1 h-5 w-5" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} disabled={busy} />
+        <input type="checkbox" className="mt-0.5 size-5 shrink-0 accent-brand-600" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} disabled={busy} />
         <span>I confirm that I am at work today and that I am signing for myself.</span>
       </label>
 
-      <div>
-        <div className="mb-1 flex items-center justify-between">
-          <span className="label mb-0">Your signature</span>
-          <button type="button" onClick={clear} className="text-sm text-brand-600 hover:underline" disabled={busy}>Clear</button>
-        </div>
-        <canvas
-          ref={canvasRef}
-          className="h-48 w-full touch-none rounded-lg border-2 border-dashed border-slate-300 bg-white"
-          aria-label="Signature pad. Sign with your finger, a stylus or the mouse."
-        />
-      </div>
+      <SignatureField canvasRef={canvasRef} hasInk={hasInk} undo={undo} clear={clear} disabled={busy} />
 
       {error && <p className="alert-error" role="alert">{error}</p>}
 
-      <button className="btn-primary w-full text-base" onClick={submit} disabled={busy || !hasInk || !agreed}>
-        {busy ? "Saving..." : "Mark me present"}
+      <button className="btn-primary min-h-12 w-full text-base" onClick={submit} disabled={busy || !hasInk || !agreed}>
+        {busy ? "Saving..." : "I'm present today"}
       </button>
     </div>
   );

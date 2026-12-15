@@ -40,6 +40,16 @@ export function useSignaturePad() {
     setHasInk(false);
   }
 
+  // remove the last stroke only
+  function undo() {
+    const pad = padRef.current;
+    if (!pad) return;
+    const data = pad.toData();
+    data.pop();
+    pad.fromData(data);
+    setHasInk(data.length > 0);
+  }
+
   function isEmpty() {
     return !padRef.current || padRef.current.isEmpty();
   }
@@ -49,5 +59,5 @@ export function useSignaturePad() {
     return exportSignature(canvasRef.current!, padRef.current!.toData());
   }
 
-  return { canvasRef, hasInk, clear, isEmpty, toBlob };
+  return { canvasRef, hasInk, clear, undo, isEmpty, toBlob };
 }

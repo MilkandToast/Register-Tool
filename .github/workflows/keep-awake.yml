@@ -1,0 +1,28 @@
+# The free Supabase plan pauses a project after 7 days without activity
+# (for example over the December shutdown). This makes one tiny read of
+# the public region list twice a week so the database stays awake.
+# The URL and publishable key are the same public values as wrangler.jsonc.
+name: Keep database awake
+
+on:
+  schedule:
+    - cron: "0 6 * * 1,4" # Monday and Thursday, 08:00 South African time
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    env:
+      SUPABASE_URL: https://ihgbgbfqqkzrcxulatdx.supabase.co
+      SUPABASE_PUBLISHABLE_KEY: sb_publishable_WQ-ZnQMuuDYvUjl2XdIw5A_eX9A6N8x
+    steps:
+      - name: Read the region list
+        run: |
+          status=$(curl -s -o /dev/null -w "%{http_code}" --retry 3 --retry-delay 10 \
+            -H "apikey: $SUPABASE_PUBLISHABLE_KEY" \
+            "$SUPABASE_URL/rest/v1/regions?select=id&limit=1")
+          echo "Supabase answered $status"
+          test "$status" = "200"

@@ -987,5 +987,86 @@ insert into auth.users (email, raw_user_meta_data) values
 select tests.ok((select status = 'active' from public.profiles where email = 'roster.two@tcm.co.za'),
   'an intern listed with two email addresses is matched on either');
 
+-- the super admin marks a missed intern day present, with a reason
+insert into auth.users (email, raw_user_meta_data) values
+  ('intern.fix@tcmacademy.co.za', jsonb_build_object('participant_type','intern','first_name','Naledi','surname','Fix',
+    'employee_number','FX101','region_id',(select id from public.regions where name = 'Gauteng'),
+    'work_location','Midrand','department','IT','mentor_name','Jane Doe'));
+insert into tests.people (name, id) select 'intern.fix', id from auth.users where email = 'intern.fix@tcmacademy.co.za';
+update public.profiles set created_at = now() - interval '30 days', status = 'active' where id = tests.id('intern.fix');
+create temp table missed as select date_trunc('week', private.today_sa() - 7)::date as d;
+grant select on missed to authenticated;
+select tests.login('intern.fix');
+set role authenticated;
+select tests.throws($$select public.admin_mark_intern_present(tests.id('intern.fix'), (select d from missed), 'forgot')$$,
+  'an intern cannot mark themselves present', '%super administrator%');
+reset role;
+select tests.login('manager');
+set role authenticated;
+select tests.throws($$select public.admin_mark_intern_present(tests.id('intern.fix'), (select d from missed), 'forgot')$$,
+  'a manager cannot mark an intern present');
+reset role;
+select tests.login('super');
+set role authenticated;
+select tests.throws($$select public.admin_mark_intern_present(tests.id('intern.fix'), (select d from missed), ' ')$$,
+  'marking present needs a reason', '%reason%');
+select tests.throws($$select public.admin_mark_intern_present(tests.id('intern.fix'), private.today_sa() + 1, 'forgot')$$,
+  'a future day cannot be marked', '%already started%');
+select tests.throws($$select public.admin_mark_intern_present(tests.id('intern.fix'), (select d from missed) - 1, 'forgot')$$,
+  'a weekend cannot be marked', '%weekend%');
+select tests.throws($$select public.admin_mark_intern_present(tests.id('intern.fix'), private.today_sa() - 60, 'forgot')$$,
+  'a day before the intern joined cannot be marked', '%no account%');
+select tests.throws($$select public.admin_mark_intern_present(tests.id('fac.sys'), (select d from missed), 'forgot')$$,
+  'only interns can be marked', '%Intern not found%');
+select public.admin_mark_intern_present(tests.id('intern.fix'), (select d from missed), 'At work, forgot to sign');
+select tests.throws($$select public.admin_mark_intern_present(tests.id('intern.fix'), (select d from missed), 'again')$$,
+  'a day cannot be marked twice', '%already present%');
+reset role;
+select tests.ok((select source = 'admin' and signature_path is null and correction_reason = 'At work, forgot to sign'
+                   and corrected_by = tests.id('super') and first_name_snapshot = 'Naledi'
+                 from public.intern_days where intern_id = tests.id('intern.fix') and day = (select d from missed)),
+  'the marked day records who marked it, why, and the intern''s details');
+select tests.ok(exists (select 1 from public.audit_logs where action = 'admin_mark_intern_present' and reason = 'At work, forgot to sign'),
+  'marking present is audited');
+select tests.throws($$insert into public.intern_days (intern_id, day, signature_path, source, first_name_snapshot, surname_snapshot)
+                      values (tests.id('intern.kzn'), current_date - 100, null, 'signed', 'A', 'B')$$,
+  'a signed day must have a signature');
+select tests.login('intern.fix');
+set role authenticated;
+select tests.ok((select count(*) = 1 from public.intern_days where day = (select d from missed)),
+  'the intern sees the day marked present');
+select tests.throws($$select public.admin_unmark_intern_present(tests.id('intern.fix'), (select d from missed), 'mistake')$$,
+  'an intern cannot undo a marked day', '%super administrator%');
+reset role;
+select tests.login('super');
+set role authenticated;
+select tests.throws($$select public.admin_unmark_intern_present(tests.id('intern.fix'), private.today_sa() - 200, 'mistake')$$,
+  'only admin-marked days can be undone', '%Only days marked%');
+select public.admin_unmark_intern_present(tests.id('intern.fix'), (select d from missed), 'Marked the wrong day');
+reset role;
+select tests.ok(not exists (select 1 from public.intern_days where intern_id = tests.id('intern.fix') and day = (select d from missed)),
+  'undo removes the marked day');
+select tests.ok(exists (select 1 from public.audit_logs where action = 'admin_unmark_intern_present' and reason = 'Marked the wrong day'),
+  'undo is audited');
+
+-- daily backup downloads are logged for the reminder
+select tests.login('fac.sys');
+set role authenticated;
+select public.record_backup_download(private.today_sa(), 'class:x', 'pdf');
+reset role;
+select tests.ok(not exists (select 1 from public.audit_logs where action = 'download_backup'),
+  'a facilitator''s download is not logged as the daily backup');
+select tests.login('super');
+set role authenticated;
+select public.record_backup_download(private.today_sa(), 'all', 'pdf');
+select tests.ok(exists (select 1 from public.audit_logs where action = 'download_backup' and target_id = private.today_sa()::text),
+  'the super admin sees today''s backup download');
+reset role;
+select tests.login(null);
+set role anon;
+select tests.throws($$select public.record_backup_download(current_date, 'all', 'pdf')$$, 'anon cannot log backups');
+select tests.throws($$select public.admin_mark_intern_present(gen_random_uuid(), current_date, 'xxx')$$, 'anon cannot mark interns present');
+reset role;
+
 \o
 \echo 'All access-control tests passed.'

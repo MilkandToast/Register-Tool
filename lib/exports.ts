@@ -26,6 +26,7 @@ export interface ExportSession {
 
 export interface InternExportRow {
   internId?: string;
+  note?: string | null; // admin-marked day: no signature, a reason instead
   firstName: string;
   surname: string;
   employeeNumber: string | null;
@@ -252,7 +253,12 @@ export async function buildRegisterPdf(sessions: ExportSession[], interns: Inter
         text(page, fit(c, icols[ci].w - 6, 9, font), x, base, 9, font, present || ci < 4 ? rgb(0.1, 0.1, 0.15) : rgb(0.6, 0.1, 0.1));
         x += icols[ci].w;
       });
-      if (r.signature) {
+      if (r.note) {
+        // "Marked present by an administrator: reason" on two short lines
+        const reason = r.note.replace(/^Marked present by an administrator:\s*/, "");
+        text(page, "Marked present by admin (no signature)", x, base + 4, 7, bold, rgb(0.35, 0.35, 0.4));
+        text(page, fit(reason, icols[5].w - 6, 7, font), x, base - 5, 7, font, rgb(0.35, 0.35, 0.4));
+      } else if (r.signature) {
         try {
           const img = await pdf.embedPng(r.signature);
           const scale = Math.min((icols[5].w - 8) / img.width, (rowH - 4) / img.height);
@@ -307,7 +313,7 @@ export async function buildRegisterXlsx(sessions: ExportSession[], interns: Inte
       { header: "Status", key: "status", width: 14 },
       { header: "Signed at (SAST)", key: "time", width: 16 },
       { header: "Late", key: "late", width: 8 },
-      { header: "Signature captured", key: "sig", width: 18 },
+      { header: "Signature captured", key: "sig", width: 24 },
     ];
     for (const s of sessions) {
       for (const r of s.rows) {
@@ -355,7 +361,7 @@ export async function buildRegisterXlsx(sessions: ExportSession[], interns: Inte
           surname: r.surname,
           emp: r.employeeNumber ?? "",
           status: r.status === "present" ? "Present" : "Absent",
-          sig: r.status === "present" ? "Yes (see PDF)" : "No",
+          sig: r.note ? r.note : r.status === "present" ? "Yes (see PDF)" : "No",
         });
       }
     }

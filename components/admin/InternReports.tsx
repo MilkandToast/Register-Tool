@@ -16,6 +16,7 @@ import {
   type Mark,
   type Period,
   type ReportIntern,
+  type ReportRow,
 } from "@/lib/intern-report";
 import { createClient } from "@/lib/supabase/client";
 import type { Profile, Region } from "@/lib/types";
@@ -26,7 +27,8 @@ const XLSX_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.s
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 const saDate = (iso: string) => new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Johannesburg" }).format(new Date(iso));
 
-function MarkPill({ mark, today }: { mark: Mark; today?: boolean }) {
+function MarkPill({ mark, today, admin }: { mark: Mark; today?: boolean; admin?: boolean }) {
+  if (mark === "present" && admin) return <span className="pill bg-sky-100 text-sky-800" title="Marked present by an administrator">Present (admin)</span>;
   if (mark === "present") return <span className="pill bg-emerald-100 text-emerald-800">Present</span>;
   if (mark === "absent") return today ? <span className="pill bg-amber-100 text-amber-800">Not signed yet</span> : <span className="pill bg-red-100 text-red-800">Absent</span>;
   return <span className="text-slate-300">–</span>;
@@ -35,7 +37,13 @@ function MarkPill({ mark, today }: { mark: Mark; today?: boolean }) {
 // Admin > Intern reports: who signed today, a week or a month, by region,
 // location, department or mentor, with Excel exports. Super admin and
 // manager only (the database only shows interns to them).
-export function InternReports() {
+interface Editing {
+  intern: ReportIntern;
+  day: string;
+  undo: boolean;
+}
+
+export function InternReports({ isSuper = false }: { isSuper?: boolean }) {
   const supabase = useMemo(() => createClient(), []);
   const [view, setView] = useState<View>("today");
   const [day, setDay] = useState(todayLocal());
@@ -47,6 +55,12 @@ export function InternReports() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [pdfProgress, setPdfProgress] = useState("");
+  // days an administrator marked present ("internId|day")
+  const [adminMarked, setAdminMarked] = useState<Set<string>>(new Set());
+  const [editing, setEditing] = useState<Editing | null>(null);
+  const [reason, setReason] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [notice, setNotice] = useState("");
   const today = todayLocal();
 
   const period: Period = useMemo(
@@ -89,15 +103,18 @@ export function InternReports() {
   // only the signed days in the period are fetched
   const loadDays = useCallback(async () => {
     setLoading(true);
-    const { data, error } = await supabase.from("intern_days").select("intern_id, day").gte("day", period.from).lte("day", period.to);
+    const { data, error } = await supabase.from("intern_days").select("intern_id, day, source").gte("day", period.from).lte("day", period.to);
     setLoading(false);
     if (error) return setError(error.message);
     const m = new Map<string, Set<string>>();
-    for (const r of (data ?? []) as { intern_id: string; day: string }[]) {
+    const marked = new Set<string>();
+    for (const r of (data ?? []) as { intern_id: string; day: string; source?: string }[]) {
       if (!m.has(r.intern_id)) m.set(r.intern_id, new Set());
       m.get(r.intern_id)!.add(r.day);
+      if (r.source === "admin") marked.add(`${r.intern_id}|${r.day}`);
     }
     setSigned(m);
+    setAdminMarked(marked);
   }, [supabase, period.from, period.to]);
 
   useEffect(() => {
@@ -111,6 +128,48 @@ export function InternReports() {
   const presentCount = rows.filter((r) => r.present > 0).length;
   const flagged = rows.filter((r) => r.flagged).length;
   const shownDays = view === "week" ? period.days : [];
+
+  function startEdit(intern: ReportIntern, d: string, undo: boolean) {
+    setEditing({ intern, day: d, undo });
+    setReason("");
+    setError("");
+    setNotice("");
+  }
+
+  // super admin: mark a missed day present (or undo one they marked)
+  async function saveEdit() {
+    if (!editing) return;
+    if (reason.trim().length < 3) return setError("Please give a reason.");
+    setSaving(true);
+    const { error } = await supabase.rpc(editing.undo ? "admin_unmark_intern_present" : "admin_mark_intern_present", {
+      p_intern_id: editing.intern.id,
+      p_day: editing.day,
+      p_reason: reason.trim(),
+    });
+    setSaving(false);
+    if (error) return setError(error.message);
+    const who = `${editing.intern.firstName} ${editing.intern.surname}`;
+    setNotice(editing.undo ? `${who} is no longer marked present on ${formatDate(editing.day)}.` : `${who} is marked present on ${formatDate(editing.day)}.`);
+    setEditing(null);
+    await loadDays();
+  }
+
+  function dayCell(r: ReportRow, k: number) {
+    const d = period.days[k];
+    const m = r.marks[k];
+    const admin = adminMarked.has(`${r.intern.id}|${d}`);
+    return (
+      <div className="flex flex-col items-start gap-0.5 whitespace-nowrap">
+        <MarkPill mark={m} today={d === today} admin={admin} />
+        {isSuper && m === "absent" && (
+          <button className="text-xs text-blue-700 hover:underline" onClick={() => startEdit(r.intern, d, false)}>Mark present</button>
+        )}
+        {isSuper && admin && (
+          <button className="text-xs text-slate-500 hover:underline" onClick={() => startEdit(r.intern, d, true)}>Undo</button>
+        )}
+      </div>
+    );
+  }
 
   // shared by the Excel and PDF downloads
   function exportInfo() {
@@ -187,7 +246,26 @@ export function InternReports() {
         </div>
       </div>
 
+      {editing && (
+        <div className="card space-y-2 border border-sky-200 bg-sky-50" role="dialog" aria-label="Mark present">
+          <p className="font-medium">
+            {editing.undo ? "Undo: " : "Mark present: "}
+            {editing.intern.firstName} {editing.intern.surname} ({editing.intern.employeeNumber}) on {formatDate(editing.day)}
+          </p>
+          <p className="text-sm text-slate-600">
+            {editing.undo
+              ? "The day goes back to Absent."
+              : "Use this when the intern was at work but forgot to sign. The day shows as Present (admin) with no signature, and your reason is kept in the audit log."}
+          </p>
+          <input className="input" autoFocus placeholder="Reason, e.g. At work, forgot to sign (confirmed by mentor)" value={reason} onChange={(e) => setReason(e.target.value)} aria-label="Reason" />
+          <div className="flex gap-2">
+            <button className="btn-primary" disabled={saving} onClick={saveEdit}>{saving ? "Saving..." : editing.undo ? "Undo" : "Mark present"}</button>
+            <button className="btn-secondary" onClick={() => setEditing(null)}>Cancel</button>
+          </div>
+        </div>
+      )}
       {error && <p className="alert-error">{error}</p>}
+      {notice && <p className="alert-success">{notice}</p>}
 
       <div className="flex flex-wrap gap-2 text-sm">
         <span className="pill bg-slate-100 text-slate-700">{rows.length} interns</span>
@@ -229,8 +307,8 @@ export function InternReports() {
                 <td>{r.intern.workLocation}</td>
                 <td>{r.intern.department}</td>
                 <td>{r.intern.mentorName}</td>
-                {view === "today" && <td><MarkPill mark={r.marks[0]} today={day === today} /></td>}
-                {view === "week" && r.marks.map((m, k) => <td key={k}><MarkPill mark={m} today={period.days[k] === today} /></td>)}
+                {view === "today" && <td>{dayCell(r, 0)}</td>}
+                {view === "week" && r.marks.map((_, k) => <td key={k}>{dayCell(r, k)}</td>)}
                 {view !== "today" && <><td className="tabular-nums">{r.present}</td><td className="tabular-nums">{r.absent}</td></>}
               </tr>
             ))}

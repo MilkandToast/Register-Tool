@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { AuditLog } from "@/components/admin/AuditLog";
+import { BackupReminder } from "@/components/admin/BackupReminder";
 import { InternReports } from "@/components/admin/InternReports";
 import { InternsAdmin } from "@/components/admin/InternsAdmin";
 import { PeopleAdmin } from "@/components/admin/PeopleAdmin";
@@ -20,6 +21,7 @@ export function AdminPanel({ classes, isSuper, selfId }: { classes: ClassRow[]; 
   };
   return (
     <div className="space-y-4">
+      {isSuper && <BackupReminder />}
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Administration</h1>
@@ -38,7 +40,7 @@ export function AdminPanel({ classes, isSuper, selfId }: { classes: ClassRow[]; 
         <div key={t} hidden={tab !== t}>
           {t === "Students" && <PeopleAdmin mode="students" classes={classes} isSuper={isSuper} selfId={selfId} />}
           {t === "Interns" && <InternsAdmin isSuper={isSuper} />}
-          {t === "Intern reports" && <InternReports />}
+          {t === "Intern reports" && <InternReports isSuper={isSuper} />}
           {t === "Staff" && <PeopleAdmin mode="staff" classes={classes} isSuper={isSuper} selfId={selfId} />}
           {t === "Settings" && (
             <div className="space-y-4">

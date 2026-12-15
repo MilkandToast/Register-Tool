@@ -35,7 +35,9 @@ export interface InternDay {
   intern_id: string;
   day: string;
   signed_at: string;
-  signature_path: string;
+  signature_path: string | null; // null when an administrator marked the day
+  source: "signed" | "admin";
+  correction_reason: string | null;
   first_name_snapshot: string;
   surname_snapshot: string;
   employee_number_snapshot: string | null;

@@ -86,7 +86,9 @@ export interface InternForDay {
 export interface InternSigned {
   internId: string;
   signedAt: string;
-  signaturePath: string;
+  signaturePath: string | null;
+  // set when an administrator marked the day present instead
+  correctionReason?: string | null;
   // what the intern's details were when they signed
   firstName: string;
   surname: string;
@@ -108,6 +110,8 @@ export interface InternDayRow {
   mentorName: string;
   status: DayStatus;
   signaturePath: string | null;
+  // "Marked present by an administrator: reason"
+  note?: string | null;
 }
 
 export interface InternRegion {
@@ -139,6 +143,7 @@ export function buildInternRegister(day: string, interns: InternForDay[], signed
       mentorName: s.mentorName,
       status: "present",
       signaturePath: s.signaturePath,
+      note: s.correctionReason ? `Marked present by an administrator: ${s.correctionReason}` : null,
     });
   }
   if (!isWeekend(day)) {

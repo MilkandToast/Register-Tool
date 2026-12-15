@@ -32,7 +32,7 @@ through a database function that checks who is calling.
 | Staff | `/mfa` | Two-step sign-in with an authenticator app (required for staff) |
 | Facilitator, super admin | `/staff` | Open/close the register, classroom code (projector view), live roster, corrections, unlock after wrong codes |
 | All staff | `/staff/history` | Past registers, search, PDF and Excel export, and the daily backup (every register of one day, plus the intern register by region for the manager and super admin) |
-| Manager (read-only), super admin | `/admin` | Approve students, assign classes; Interns tab (approve, edit, filter by region, history, import the intake sheet as the roster); Intern reports (day, week and month by region, location, department or mentor, 3+ absences a month flagged, weekly register and monthly Excel per region or national, PDF register with signatures like the class register); add or deactivate staff and admins, geofence settings, storage meter, audit log |
+| Manager (read-only), super admin | `/admin` | Approve students, assign classes; Interns tab (approve, edit, filter by region, history, import the intake sheet as the roster); Intern reports (day, week and month by region, location, department or mentor, 3+ absences a month flagged, weekly register and monthly Excel per region or national, PDF register with signatures like the class register; super admin can mark a missed intern day present with a reason, or undo it); add or deactivate staff and admins, geofence settings, storage meter, audit log |
 
 ## Run it locally
 
@@ -83,10 +83,14 @@ SMTP in Supabase, and switch **Confirm email** back on.
 
 - Supabase keeps no backups on the free plan. The super admin downloads each
   day's registers (History > Daily backup, PDF with signatures and Excel; all groups, one class or one intern region) and
-  keeps the files as TCM's backup.
+  keeps the files as TCM's backup. Admin and History show a reminder when the
+  previous working day's backup (or, from 15:00, today's) hasn't been downloaded.
 - Supabase pauses a free project after 7 days without activity (for example
-  over the December shutdown). Restore it from the Supabase dashboard; no data
-  is lost.
+  over the December shutdown). The "Keep database awake" GitHub workflow reads
+  the region list every Monday and Thursday to prevent that. GitHub turns off
+  scheduled workflows in a repo with no commits for 60 days; re-enable it under
+  Actions if that happens. A paused project is restored from the Supabase
+  dashboard; no data is lost.
 - Admin > Settings shows how much of the free file storage (1 GB) and database
   (500 MB) is used, and turns red at 80%. Signatures are saved as small PNGs
   (about 5 KB each), so 1 GB holds well over 100,000 of them.

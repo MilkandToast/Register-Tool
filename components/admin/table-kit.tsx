@@ -25,7 +25,7 @@ export function FilterChips<K extends string>({
           aria-pressed={value === o.key}
           onClick={() => onChange(o.key)}
           className={`inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3 text-sm font-medium ${
-            value === o.key ? "border-brand-600 bg-brand-50 text-brand-700" : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+            value === o.key ? "border-brand-600 bg-brand-50 text-brand-700" : "border-slate-200 bg-card text-slate-700 hover:bg-slate-50"
           }`}
         >
           {o.label}

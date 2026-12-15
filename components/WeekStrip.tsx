@@ -26,7 +26,7 @@ export function WeekStrip({ days, today }: { days: WeekDay[]; today: string }) {
           <li
             key={d.day}
             title={formatDate(d.day)}
-            className={`rounded-lg border bg-white px-1 py-2 text-center ${d.day === today ? "border-brand-600 ring-1 ring-brand-600" : "border-border"}`}
+            className={`rounded-lg border bg-card px-1 py-2 text-center ${d.day === today ? "border-brand-600 ring-1 ring-brand-600" : "border-border"}`}
           >
             <span className="block text-xs font-semibold text-slate-700">{d.short}</span>
             <span aria-hidden className={`mx-auto my-1 block size-2 rounded-full ${DOT[d.tone]}`} />

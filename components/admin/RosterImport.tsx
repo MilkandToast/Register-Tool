@@ -42,7 +42,7 @@ function List({ title, items, tone = "slate" }: { title: string; items: string[]
   if (!items.length) return null;
   const colors = { slate: "text-slate-700", amber: "text-amber-800", red: "text-red-800", emerald: "text-emerald-800" };
   return (
-    <details className="rounded-md border border-slate-200 bg-white p-2 text-sm">
+    <details className="rounded-md border border-slate-200 bg-card p-2 text-sm">
       <summary className={`cursor-pointer font-medium ${colors[tone]}`}>{title} ({items.length})</summary>
       <ul className="mt-2 max-h-56 list-disc space-y-0.5 overflow-y-auto pl-5 text-slate-700">
         {items.map((t, i) => <li key={i}>{t}</li>)}
@@ -139,10 +139,10 @@ export function RosterImport({ regions, onDone }: { regions: Region[]; onDone: (
             <strong>{fileName}</strong>: {parsed.rows.length} people read.
           </p>
           <div className="grid grid-cols-2 gap-2 text-center text-sm sm:grid-cols-4">
-            <div className="rounded-lg border border-slate-200 bg-white p-3"><div className="text-xl font-semibold">{plan.added.length}</div>new on the roster</div>
-            <div className="rounded-lg border border-slate-200 bg-white p-3"><div className="text-xl font-semibold">{plan.changed.length}</div>changed</div>
-            <div className="rounded-lg border border-slate-200 bg-white p-3"><div className="text-xl font-semibold text-emerald-700">{plan.approve.length}</div>waiting, will be approved</div>
-            <div className="rounded-lg border border-slate-200 bg-white p-3"><div className="text-xl font-semibold text-red-700">{plan.deactivate.length}</div>resigned, will be deactivated</div>
+            <div className="rounded-lg border border-slate-200 bg-card p-3"><div className="text-xl font-semibold">{plan.added.length}</div>new on the roster</div>
+            <div className="rounded-lg border border-slate-200 bg-card p-3"><div className="text-xl font-semibold">{plan.changed.length}</div>changed</div>
+            <div className="rounded-lg border border-slate-200 bg-card p-3"><div className="text-xl font-semibold text-emerald-700">{plan.approve.length}</div>waiting, will be approved</div>
+            <div className="rounded-lg border border-slate-200 bg-card p-3"><div className="text-xl font-semibold text-red-700">{plan.deactivate.length}</div>resigned, will be deactivated</div>
           </div>
           <List title="New on the roster" items={plan.added.map(row)} />
           <List title="Changed (name, MAN number, region or resigned)" items={plan.changed.map(row)} />

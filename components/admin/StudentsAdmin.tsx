@@ -231,7 +231,7 @@ export function StudentsAdmin({ classes, isSuper }: { classes: ClassRow[]; isSup
             {/* computers: a sortable table */}
             <div className="hidden overflow-x-auto md:block">
               <table className="table">
-                <thead className="sticky top-0 z-10 bg-white">
+                <thead className="sticky top-0 z-10 bg-card">
                   <tr>
                     {isSuper && (
                       <th className="w-10">

@@ -56,7 +56,7 @@ export default function ConfirmDeleteDialog({
             {error && <p className="alert-error">{error}</p>}
             <AlertDialogFooter>
               <AlertDialogCancel disabled={busy}>Cancel</AlertDialogCancel>
-              <Button type="submit" className="bg-red-600 text-white hover:bg-red-700" disabled={busy}>
+              <Button type="submit" className="bg-red-600 text-white hover:bg-red-600/90" disabled={busy}>
                 {busy ? "Deleting..." : "Yes, delete"}
               </Button>
             </AlertDialogFooter>

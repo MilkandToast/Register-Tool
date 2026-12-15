@@ -2,11 +2,11 @@
 // person stands today. Server-rendered: no JavaScript.
 const TONES = {
   green: { card: "border-emerald-200 bg-emerald-50", kicker: "text-emerald-700" },
-  open: { card: "border-border bg-white", kicker: "text-emerald-700" },
-  blue: { card: "border-border bg-white", kicker: "text-brand-600" },
+  open: { card: "border-border bg-card", kicker: "text-emerald-700" },
+  blue: { card: "border-border bg-card", kicker: "text-brand-600" },
   amber: { card: "border-amber-200 bg-amber-50", kicker: "text-amber-800" },
   red: { card: "border-red-200 bg-red-50", kicker: "text-red-700" },
-  grey: { card: "border-border bg-white", kicker: "text-slate-500" },
+  grey: { card: "border-border bg-card", kicker: "text-slate-500" },
 } as const;
 
 export function StatusCard({

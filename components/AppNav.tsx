@@ -36,7 +36,7 @@ export function SideNav({ items, current }: { items: NavItem[]; current?: string
 // Phones: a tab bar fixed to the bottom of the screen, within thumb reach.
 export function TabBar({ items, current }: { items: NavItem[]; current?: string }) {
   return (
-    <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">
+    <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-card/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">
       <ul className="mx-auto flex max-w-md">
         {items.map((item) => {
             const on = item.href === current;

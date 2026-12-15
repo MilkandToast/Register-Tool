@@ -31,7 +31,7 @@ function Toggle({ on, disabled, label, onChange }: { on: boolean; disabled: bool
       disabled={disabled}
       onClick={() => onChange(!on)}
       className={`inline-flex min-h-9 items-center rounded-full border px-3 text-sm font-medium disabled:cursor-default ${
-        on ? "border-brand-600 bg-brand-600 text-white" : "border-slate-300 bg-white text-slate-600"
+        on ? "border-primary bg-primary text-primary-foreground" : "border-slate-300 bg-card text-slate-600"
       } ${disabled ? "opacity-70" : "hover:shadow-sm"}`}
     >
       {on ? "✓ " : ""}

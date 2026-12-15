@@ -328,7 +328,7 @@ export function InternReports({ isSuper = false }: { isSuper?: boolean }) {
         <table className="table">
           <thead>
             <tr>
-              <th className="sticky left-0 z-10 bg-white">Name</th><th>MAN no.</th><th>Region</th><th className="hidden lg:table-cell">Location</th><th className="hidden lg:table-cell">Department</th><th className="hidden xl:table-cell">Manager or mentor</th>
+              <th className="sticky left-0 z-10 bg-card">Name</th><th>MAN no.</th><th>Region</th><th className="hidden lg:table-cell">Location</th><th className="hidden lg:table-cell">Department</th><th className="hidden xl:table-cell">Manager or mentor</th>
               {view === "today" && <th>Status</th>}
               {shownDays.map((d) => <th key={d} className="whitespace-nowrap">{dayHeading(d)}</th>)}
               {view !== "today" && <><th>Present</th><th>Absent</th></>}
@@ -337,7 +337,7 @@ export function InternReports({ isSuper = false }: { isSuper?: boolean }) {
           <tbody>
             {rows.map((r) => (
               <tr key={r.intern.id} className={r.flagged ? "bg-red-50" : ""}>
-                <td className={`sticky left-0 z-10 ${r.flagged ? "bg-red-50" : "bg-white"}`}>
+                <td className={`sticky left-0 z-10 ${r.flagged ? "bg-red-50" : "bg-card"}`}>
                   <div className="font-medium">{r.intern.firstName} {r.intern.surname}</div>
                   {!r.intern.active && <div className="text-xs text-slate-500">Deactivated</div>}
                   {r.flagged && <div className="text-xs font-medium text-red-700">{r.absent} absences this month</div>}

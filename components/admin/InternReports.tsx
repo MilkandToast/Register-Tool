@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { buildRegisterPdf, downloadBytes, type InternExportSection } from "@/lib/exports";
+import type { InternExportSection } from "@/lib/exports";
 import { isWeekend } from "@/lib/intern";
 import { loadInternRegister } from "@/lib/intern-data";
 import { formatDate, todayLocal } from "@/lib/format";
@@ -20,7 +20,12 @@ import {
 } from "@/lib/intern-report";
 import { createClient } from "@/lib/supabase/client";
 import type { Profile, Region } from "@/lib/types";
+import dynamic from "next/dynamic";
 import { toast } from "sonner";
+import { FilterChips } from "@/components/admin/table-kit";
+import { LoadingBlock } from "@/components/Loading";
+
+const RowDialog = dynamic(() => import("@/components/RowDialog"), { ssr: false });
 
 type View = "today" | "week" | "month";
 const XLSX_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
@@ -161,7 +166,7 @@ export function InternReports({ isSuper = false }: { isSuper?: boolean }) {
       <div className="flex flex-col items-start gap-0.5 whitespace-nowrap">
         <MarkPill mark={m} today={d === today} admin={admin} />
         {isSuper && m === "absent" && (
-          <button className="text-xs text-blue-700 hover:underline" onClick={() => startEdit(r.intern, d, false)}>Mark present</button>
+          <button className="text-xs font-medium text-brand-600 hover:underline" onClick={() => startEdit(r.intern, d, false)}>Mark present</button>
         )}
         {isSuper && admin && (
           <button className="text-xs text-slate-500 hover:underline" onClick={() => startEdit(r.intern, d, true)}>Undo</button>
@@ -182,7 +187,10 @@ export function InternReports({ isSuper = false }: { isSuper?: boolean }) {
 
   async function exportExcel() {
     const { title, name } = exportInfo();
-    const bytes = await buildInternReportXlsx({ title, days: period.days, rows, monthly: view === "month", today });
+    const [bytes, { downloadBytes }] = await Promise.all([
+      buildInternReportXlsx({ title, days: period.days, rows, monthly: view === "month", today }),
+      import("@/lib/exports"),
+    ]);
     downloadBytes(bytes, `${name}.xlsx`, XLSX_TYPE);
   }
 
@@ -205,6 +213,8 @@ export function InternReports({ isSuper = false }: { isSuper?: boolean }) {
         }
       }
       if (!sections.length) return setError("There is nothing to put in the PDF for this period.");
+      // the PDF code is large, so it loads only when someone downloads
+      const { buildRegisterPdf, downloadBytes } = await import("@/lib/exports");
       const bytes = await buildRegisterPdf([], sections);
       downloadBytes(bytes, `${name}.pdf`, "application/pdf");
     } catch (e) {
@@ -214,79 +224,111 @@ export function InternReports({ isSuper = false }: { isSuper?: boolean }) {
     }
   }
 
+  const totalDays = rows.reduce((n, r) => n + r.present + r.absent, 0);
+  const presentDays = rows.reduce((n, r) => n + r.present, 0);
+  const absentToday = rows.filter((r) => r.marks[0] === "absent").length;
+  const tiles =
+    view === "today"
+      ? [
+          { label: "Interns", value: rows.length, tone: "text-slate-900" },
+          { label: "Present", value: presentCount, tone: "text-emerald-700" },
+          { label: day === today ? "Not signed yet" : "Absent", value: absentToday, tone: absentToday ? "text-red-700" : "text-slate-900" },
+        ]
+      : [
+          { label: "Interns", value: rows.length, tone: "text-slate-900" },
+          { label: "Days present", value: totalDays ? `${Math.round((presentDays / totalDays) * 100)}%` : "–", tone: "text-emerald-700" },
+          view === "month"
+            ? { label: `${ABSENCE_FLAG}+ absences`, value: flagged, tone: flagged ? "text-red-700" : "text-slate-900" }
+            : { label: "Absent days", value: totalDays - presentDays, tone: totalDays - presentDays ? "text-red-700" : "text-slate-900" },
+        ];
+
   return (
     <div className="space-y-3">
-      <div className="card flex flex-wrap items-end gap-3">
-        <div className="flex gap-1 rounded-lg bg-slate-200 p-1">
-          {(["today", "week", "month"] as View[]).map((v) => (
-            <button key={v} onClick={() => setView(v)} className={`rounded-md px-3 py-1.5 text-sm font-medium capitalize ${view === v ? "bg-white shadow-sm" : "text-slate-600"}`}>
-              {v === "today" ? "Day" : v}
-            </button>
-          ))}
-        </div>
-        <div>
-          <label className="label" htmlFor="rep-day">{view === "today" ? "Day" : view === "week" ? "Any day in the week" : "Any day in the month"}</label>
-          <input id="rep-day" type="date" className="input" value={day} max={today} onChange={(e) => e.target.value && setDay(e.target.value)} />
-        </div>
-        <div>
-          <label className="label" htmlFor="rep-region">Region</label>
-          <select id="rep-region" className="input" value={region} onChange={(e) => setRegion(e.target.value)}>
-            <option value="all">All regions (national)</option>
-            {regions.map((r) => <option key={r.id} value={r.name}>{r.name}</option>)}
-          </select>
-        </div>
-        <div className="min-w-48 flex-1">
-          <label className="label" htmlFor="rep-text">Location, department or mentor</label>
-          <input id="rep-text" className="input" placeholder="e.g. East London, Field Support, Jane Doe" value={text} onChange={(e) => setText(e.target.value)} />
-        </div>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-xl font-semibold">Intern reports</h2>
         <div className="flex gap-2">
-          <button className="btn-secondary" disabled={!rows.length || !!pdfProgress} onClick={exportPdf}>PDF</button>
+          <button className="btn-secondary" disabled={!rows.length || !!pdfProgress} onClick={exportPdf}>{pdfProgress ? "Building..." : "PDF"}</button>
           <button className="btn-secondary" disabled={!rows.length} onClick={exportExcel}>Excel</button>
         </div>
       </div>
 
-      {editing && (
-        <div className="card space-y-2 border border-sky-200 bg-sky-50" role="dialog" aria-label="Mark present">
-          <p className="font-medium">
-            {editing.undo ? "Undo: " : "Mark present: "}
-            {editing.intern.firstName} {editing.intern.surname} ({editing.intern.employeeNumber}) on {formatDate(editing.day)}
-          </p>
-          <p className="text-sm text-slate-600">
-            {editing.undo
-              ? "The day goes back to Absent."
-              : "Use this when the intern was at work but forgot to sign. The day shows as Present (admin) with no signature, and your reason is kept in the audit log."}
-          </p>
-          <input className="input" autoFocus placeholder="Reason, e.g. At work, forgot to sign (confirmed by mentor)" value={reason} onChange={(e) => setReason(e.target.value)} aria-label="Reason" />
-          <div className="flex gap-2">
-            <button className="btn-primary" disabled={saving} onClick={saveEdit}>{saving ? "Saving..." : editing.undo ? "Undo" : "Mark present"}</button>
-            <button className="btn-secondary" onClick={() => setEditing(null)}>Cancel</button>
+      <div className="card space-y-3">
+        <FilterChips<View>
+          label="Period"
+          value={view}
+          onChange={setView}
+          options={[
+            { key: "today", label: "Day" },
+            { key: "week", label: "Week" },
+            { key: "month", label: "Month" },
+          ]}
+        />
+        <div className="grid gap-3 sm:grid-cols-[auto_auto_1fr]">
+          <div>
+            <label className="label" htmlFor="rep-day">{view === "today" ? "Day" : view === "week" ? "Any day in the week" : "Any day in the month"}</label>
+            <input id="rep-day" type="date" className="input" value={day} max={today} onChange={(e) => e.target.value && setDay(e.target.value)} />
+          </div>
+          <div>
+            <label className="label" htmlFor="rep-region">Region</label>
+            <select id="rep-region" className="input" value={region} onChange={(e) => setRegion(e.target.value)}>
+              <option value="all">All regions (national)</option>
+              {regions.map((r) => <option key={r.id} value={r.name}>{r.name}</option>)}
+            </select>
+          </div>
+          <div>
+            <label className="label" htmlFor="rep-text">Location, department or mentor</label>
+            <input id="rep-text" type="search" className="input" placeholder="e.g. East London, Field Support, Jane Doe" value={text} onChange={(e) => setText(e.target.value)} />
           </div>
         </div>
-      )}
-      {error && <p className="alert-error">{error}</p>}
-
-      <div className="flex flex-wrap gap-2 text-sm">
-        <span className="pill bg-slate-100 text-slate-700">{rows.length} interns</span>
-        {view === "today" ? (
-          <>
-            <span className="pill bg-emerald-100 text-emerald-800">{presentCount} present</span>
-            <span className="pill bg-red-100 text-red-800">{rows.filter((r) => r.marks[0] === "absent").length} {day === today ? "not signed yet" : "absent"}</span>
-          </>
-        ) : (
-          <span className="text-slate-600">{formatDate(period.from)} to {formatDate(period.to)}</span>
-        )}
-        {view === "month" && flagged > 0 && (
-          <span className="pill bg-red-100 text-red-800">{flagged} with {ABSENCE_FLAG}+ absences (listed first)</span>
-        )}
-        {loading && <span className="text-slate-500">Loading...</span>}
-        {pdfProgress && <span className="text-slate-600" role="status">{pdfProgress}</span>}
       </div>
+
+      <div className="grid grid-cols-3 gap-3">
+        {tiles.map((t) => (
+          <div key={t.label} className="card py-3">
+            <p className={`text-2xl font-semibold tabular-nums ${t.tone}`}>{interns ? t.value : "…"}</p>
+            <p className="text-sm text-slate-600">{t.label}</p>
+          </div>
+        ))}
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2 text-sm text-slate-600">
+        <span>{view === "today" ? formatDate(day) : `${formatDate(period.from)} to ${formatDate(period.to)}`}</span>
+        {view === "month" && flagged > 0 && <span>· interns with {ABSENCE_FLAG}+ absences are listed first</span>}
+        {loading && <span>· Loading...</span>}
+        {pdfProgress && <span role="status">· {pdfProgress}</span>}
+      </div>
+
+      {editing && (
+        <RowDialog
+          title={`${editing.undo ? "Undo present" : "Mark present"}: ${editing.intern.firstName} ${editing.intern.surname}`}
+          description={`${editing.intern.employeeNumber ?? ""} · ${formatDate(editing.day)}`}
+          onClose={() => setEditing(null)}
+        >
+          <div className="space-y-4">
+            <p className="text-sm text-slate-600">
+              {editing.undo
+                ? "The day goes back to Absent."
+                : "Use this when the intern was at work but forgot to sign. The day shows as Present (admin) with no signature, and your reason is kept in the audit log."}
+            </p>
+            <div>
+              <label className="label" htmlFor="mark-reason">Reason</label>
+              <input id="mark-reason" className="input" autoFocus placeholder="e.g. At work, forgot to sign (confirmed by mentor)" value={reason} onChange={(e) => setReason(e.target.value)} />
+            </div>
+            {error && <p className="alert-error" role="alert">{error}</p>}
+            <div className="flex justify-end gap-2">
+              <button className="btn-secondary" onClick={() => setEditing(null)}>Cancel</button>
+              <button className="btn-primary" disabled={saving} onClick={saveEdit}>{saving ? "Saving..." : editing.undo ? "Undo" : "Mark present"}</button>
+            </div>
+          </div>
+        </RowDialog>
+      )}
+      {error && !editing && <p className="alert-error" role="alert">{error}</p>}
 
       <div className="card overflow-x-auto p-0">
         <table className="table">
           <thead>
             <tr>
-              <th>Name</th><th>MAN no.</th><th>Region</th><th>Location</th><th>Department</th><th>Manager or mentor</th>
+              <th className="sticky left-0 z-10 bg-white">Name</th><th>MAN no.</th><th>Region</th><th className="hidden lg:table-cell">Location</th><th className="hidden lg:table-cell">Department</th><th className="hidden xl:table-cell">Manager or mentor</th>
               {view === "today" && <th>Status</th>}
               {shownDays.map((d) => <th key={d} className="whitespace-nowrap">{dayHeading(d)}</th>)}
               {view !== "today" && <><th>Present</th><th>Absent</th></>}
@@ -295,16 +337,16 @@ export function InternReports({ isSuper = false }: { isSuper?: boolean }) {
           <tbody>
             {rows.map((r) => (
               <tr key={r.intern.id} className={r.flagged ? "bg-red-50" : ""}>
-                <td>
+                <td className={`sticky left-0 z-10 ${r.flagged ? "bg-red-50" : "bg-white"}`}>
                   <div className="font-medium">{r.intern.firstName} {r.intern.surname}</div>
                   {!r.intern.active && <div className="text-xs text-slate-500">Deactivated</div>}
                   {r.flagged && <div className="text-xs font-medium text-red-700">{r.absent} absences this month</div>}
                 </td>
                 <td className="tabular-nums">{r.intern.employeeNumber}</td>
                 <td>{r.intern.region}</td>
-                <td>{r.intern.workLocation}</td>
-                <td>{r.intern.department}</td>
-                <td>{r.intern.mentorName}</td>
+                <td className="hidden lg:table-cell">{r.intern.workLocation}</td>
+                <td className="hidden lg:table-cell">{r.intern.department}</td>
+                <td className="hidden xl:table-cell">{r.intern.mentorName}</td>
                 {view === "today" && <td>{dayCell(r, 0)}</td>}
                 {view === "week" && r.marks.map((_, k) => <td key={k}>{dayCell(r, k)}</td>)}
                 {view !== "today" && <><td className="tabular-nums">{r.present}</td><td className="tabular-nums">{r.absent}</td></>}
@@ -314,7 +356,7 @@ export function InternReports({ isSuper = false }: { isSuper?: boolean }) {
               <tr><td colSpan={12} className="text-slate-600">No interns match.</td></tr>
             )}
             {!interns && !error && (
-              <tr><td colSpan={12} className="text-slate-600">Loading...</td></tr>
+              <tr><td colSpan={12}><LoadingBlock rows={4} /></td></tr>
             )}
           </tbody>
         </table>

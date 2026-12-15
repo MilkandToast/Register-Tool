@@ -85,7 +85,7 @@ export function AppShell({
           <LogoutButton label={false} className="flex size-11 items-center justify-center rounded-lg text-brand-100 outline-none hover:bg-white/10 hover:text-white focus-visible:ring-2 focus-visible:ring-white/60" />
         </div>
       </header>
-      <main className={`mx-auto w-full flex-1 px-4 pt-6 pb-24 md:px-8 md:pb-10 ${wide ? "max-w-6xl" : "max-w-3xl"}`}>{children}</main>
+      <main className={`mx-auto w-full min-w-0 flex-1 px-4 pt-6 pb-24 md:px-8 md:pb-10 ${wide ? "max-w-6xl" : "max-w-3xl"}`}>{children}</main>
       <TabBar items={items} current={current} />
     </div>
   );

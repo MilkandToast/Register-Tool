@@ -7,9 +7,9 @@ export default async function AdminSettingsPage() {
   const { viewer, isSuper } = await requireAdmin();
   return (
     <AdminFrame viewer={viewer} isSuper={isSuper} section="settings">
-      <div className="space-y-4">
-        <StorageMeter />
+      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
         <SettingsAdmin isSuper={isSuper} />
+        <StorageMeter />
       </div>
     </AdminFrame>
   );

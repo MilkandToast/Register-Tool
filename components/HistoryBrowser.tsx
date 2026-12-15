@@ -5,7 +5,7 @@ import { BackupReminder } from "@/components/admin/BackupReminder";
 import { ConfirmDelete } from "@/components/ConfirmDelete";
 import { DeletedItems } from "@/components/DeletedItems";
 import { RosterTable } from "@/components/RosterTable";
-import { buildRegisterPdf, buildRegisterXlsx, downloadBytes, type ExportSession, type InternExportSection } from "@/lib/exports";
+import type { ExportSession, InternExportSection } from "@/lib/exports";
 import { formatDate, formatTime, todayLocal } from "@/lib/format";
 import { loadInternRegister } from "@/lib/intern-data";
 import { loadRoster, type RosterRow } from "@/lib/staff-data";
@@ -154,6 +154,8 @@ export function HistoryBrowser({
     let ok = false;
     try {
       const data = await toExport(list, kind === "pdf");
+      // the PDF and Excel code is large, so it loads only when someone downloads
+      const { buildRegisterPdf, buildRegisterXlsx, downloadBytes } = await import("@/lib/exports");
       if (kind === "pdf") downloadBytes(await buildRegisterPdf(data, interns), `${name}.pdf`, "application/pdf");
       else downloadBytes(await buildRegisterXlsx(data, interns), `${name}.xlsx`, XLSX_TYPE);
       ok = true;

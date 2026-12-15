@@ -22,7 +22,7 @@ export function HistoryList({ totals, items, note }: { totals: { label: string; 
       {items.length === 0 ? (
         <p className="card text-sm text-slate-600">Nothing recorded yet.</p>
       ) : (
-        <ul className="divide-y divide-slate-100 overflow-hidden rounded-xl border border-border bg-white">
+        <ul className="divide-y divide-slate-100 overflow-hidden rounded-xl border border-border bg-card">
           {items.map((i) => (
             <li key={i.key} className="flex items-center justify-between gap-3 px-4 py-3">
               <div className="min-w-0">

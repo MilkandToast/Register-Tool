@@ -161,7 +161,7 @@ export function AuditLog() {
             {/* computers: a table */}
             <div className="hidden overflow-x-auto md:block">
               <table className="table">
-                <thead className="sticky top-0 z-10 bg-white">
+                <thead className="sticky top-0 z-10 bg-card">
                   <tr><th>When</th><th>Who</th><th>What</th><th>Reason</th><th><span className="sr-only">Details</span></th></tr>
                 </thead>
                 <tbody>

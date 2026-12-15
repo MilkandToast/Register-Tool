@@ -44,7 +44,7 @@ export function ResetPassword({ userId, name }: { userId: string; name: string }
     return (
       <div className="alert-success space-y-1">
         <p>
-          Temporary password for {name}: <code className="select-all rounded bg-white px-1.5 py-0.5 font-mono text-base">{password}</code>
+          Temporary password for {name}: <code className="select-all rounded bg-card px-1.5 py-0.5 font-mono text-base">{password}</code>
           <button
             type="button"
             className="ml-2 text-sm text-brand-600 hover:underline"

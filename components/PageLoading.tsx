@@ -11,7 +11,7 @@ export function PageLoading({ wide = false }: { wide?: boolean }) {
         <div className="h-48 animate-pulse rounded-xl bg-slate-200" />
         <span className="sr-only">Loading...</span>
       </main>
-      <div className="fixed inset-x-0 bottom-0 h-14 border-t border-border bg-white md:hidden" />
+      <div className="fixed inset-x-0 bottom-0 h-14 border-t border-border bg-card md:hidden" />
     </div>
   );
 }

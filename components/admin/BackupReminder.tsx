@@ -50,7 +50,7 @@ export function BackupReminder({ refreshKey = 0 }: { refreshKey?: number }) {
       <span className="min-w-0 flex-1">
         <strong>Backup reminder:</strong> the daily register for {missing.map(label).join(" and ")} {missing.length > 1 ? "haven't" : "hasn't"} been downloaded yet.
       </span>
-      <Link href="/staff/history" className="inline-flex min-h-10 items-center rounded-lg bg-amber-700 px-4 font-semibold text-white hover:bg-amber-800">Open Daily backup</Link>
+      <Link href="/staff/history" className="inline-flex min-h-10 items-center rounded-lg bg-amber-700 px-4 font-semibold text-white hover:bg-amber-800 dark:bg-amber-400 dark:text-slate-950 dark:hover:bg-amber-400/90">Open Daily backup</Link>
     </div>
   );
 }

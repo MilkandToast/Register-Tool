@@ -84,7 +84,7 @@ export default function MfaPage() {
             <div className="space-y-2 text-sm text-slate-700">
               <p>1. Open Google Authenticator, Microsoft Authenticator or a similar app and scan this code:</p>
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={qr} alt="QR code for your authenticator app" className="mx-auto h-48 w-48" />
+              <img src={qr} alt="QR code for your authenticator app" className="mx-auto h-48 w-48 rounded-lg bg-white p-2" />
               {secret && <p className="break-all text-xs text-slate-500">Or enter this key by hand: <code>{secret}</code></p>}
               <p>2. Type the 6-digit code it shows:</p>
             </div>

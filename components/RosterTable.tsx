@@ -135,7 +135,7 @@ export function RosterTable({
               aria-pressed={filter === f.key}
               onClick={() => setFilter(f.key)}
               className={`inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3 text-sm font-medium ${
-                filter === f.key ? "border-brand-600 bg-brand-50 text-brand-700" : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                filter === f.key ? "border-brand-600 bg-brand-50 text-brand-700" : "border-slate-200 bg-card text-slate-700 hover:bg-slate-50"
               }`}
             >
               {f.label}

@@ -50,7 +50,7 @@ export function CorrectionForm({
             <label
               key={s}
               className={`flex min-h-11 cursor-pointer items-center justify-center rounded-lg border text-sm font-medium has-focus-visible:ring-2 has-focus-visible:ring-brand-600 ${
-                status === s ? "border-brand-600 bg-brand-50 text-brand-700" : "border-slate-300 bg-white text-slate-700"
+                status === s ? "border-brand-600 bg-brand-50 text-brand-700" : "border-slate-300 bg-card text-slate-700"
               }`}
             >
               <input type="radio" name="status" className="sr-only" checked={status === s} onChange={() => setStatus(s)} />

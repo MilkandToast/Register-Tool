@@ -17,7 +17,7 @@ export default function RowMenu({ label, actions }: { label: string; actions: Ro
       <DropdownMenuTrigger className={ROW_MENU_BUTTON} aria-label={label}>
         <span aria-hidden="true">···</span>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-48 bg-white shadow-lg">
+      <DropdownMenuContent align="end" className="w-48 bg-card shadow-lg">
         {actions.map((a) => (
           <DropdownMenuItem key={a.label} variant={a.danger ? "destructive" : "default"} className="min-h-11 px-3 text-base sm:min-h-9 sm:text-sm" onClick={a.onSelect}>
             {a.label}

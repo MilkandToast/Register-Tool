@@ -39,7 +39,7 @@ export default function CloseRegisterDialog({
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel disabled={busy}>Cancel</AlertDialogCancel>
-          <Button className="bg-red-600 text-white hover:bg-red-700" onClick={onConfirm} disabled={busy}>
+          <Button className="bg-red-600 text-white hover:bg-red-600/90" onClick={onConfirm} disabled={busy}>
             {busy ? "Closing..." : "Yes, close"}
           </Button>
         </AlertDialogFooter>

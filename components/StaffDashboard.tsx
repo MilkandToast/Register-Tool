@@ -147,7 +147,7 @@ export function StaffDashboard({ classes, manageable }: { classes: ClassRow[]; m
               aria-pressed={c.id === classId}
               onClick={() => setClassId(c.id)}
               className={`min-h-11 rounded-full border px-4 text-sm font-medium ${
-                c.id === classId ? "border-brand-600 bg-brand-600 text-white" : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+                c.id === classId ? "border-primary bg-primary text-primary-foreground" : "border-slate-300 bg-card text-slate-700 hover:bg-slate-50"
               }`}
             >
               {c.name}

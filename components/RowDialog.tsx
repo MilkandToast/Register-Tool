@@ -16,7 +16,7 @@ export default function RowDialog({
 }) {
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="bg-white">
+      <DialogContent className="bg-card">
         <DialogHeader>
           <DialogTitle className="text-lg font-semibold">{title}</DialogTitle>
           {description && <DialogDescription>{description}</DialogDescription>}

@@ -55,8 +55,8 @@ export function IdleLogout() {
   // Plain markup rather than a dialog library: this runs on every page,
   // including the sign screens, so it must stay tiny.
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/40 p-4 sm:items-center">
-      <div role="alertdialog" aria-modal="true" aria-labelledby="idle-title" aria-describedby="idle-text" className="w-full max-w-sm rounded-xl bg-white p-5 shadow-xl">
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-4 sm:items-center">
+      <div role="alertdialog" aria-modal="true" aria-labelledby="idle-title" aria-describedby="idle-text" className="w-full max-w-sm rounded-xl bg-card p-5 shadow-xl">
         <p id="idle-title" className="text-lg font-semibold">Still there?</p>
         <p id="idle-text" className="mt-1 text-sm text-slate-600">
           No activity for a while. You&apos;ll be logged out in <span className="font-semibold tabular-nums text-slate-900">{secondsLeft} s</span>.

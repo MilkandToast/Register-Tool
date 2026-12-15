@@ -17,7 +17,7 @@ export default function SidePanel({
 }) {
   return (
     <Sheet open onOpenChange={(open) => !open && onClose()}>
-      <SheetContent side="right" className="gap-0 overflow-y-auto bg-white data-[side=right]:w-full data-[side=right]:sm:max-w-lg">
+      <SheetContent side="right" className="gap-0 overflow-y-auto bg-card data-[side=right]:w-full data-[side=right]:sm:max-w-lg">
         <SheetHeader className="border-b border-slate-100 pr-12">
           <SheetTitle className="text-lg font-semibold">{title}</SheetTitle>
           {description && <SheetDescription>{description}</SheetDescription>}

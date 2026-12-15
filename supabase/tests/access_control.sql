@@ -1068,5 +1068,58 @@ select tests.throws($$select public.record_backup_download(current_date, 'all', 
 select tests.throws($$select public.admin_mark_intern_present(gen_random_uuid(), current_date, 'xxx')$$, 'anon cannot mark interns present');
 reset role;
 
+-- programmes: tag interns, then delete a completed programme in one step
+insert into auth.users (email, raw_user_meta_data) values
+  ('intern.p1@tcmacademy.co.za', jsonb_build_object('participant_type','intern','first_name','Pro','surname','One',
+    'employee_number','PR101','region_id',(select id from public.regions where name = 'Gauteng'),
+    'work_location','Midrand','department','IT','mentor_name','Jane Doe')),
+  ('intern.p2@tcmacademy.co.za', jsonb_build_object('participant_type','intern','first_name','Pro','surname','Two',
+    'employee_number','PR102','region_id',(select id from public.regions where name = 'Gauteng'),
+    'work_location','Midrand','department','IT','mentor_name','Jane Doe'));
+insert into tests.people (name, id) select lower(split_part(email, '@', 1)), id from auth.users where email in ('intern.p1@tcmacademy.co.za', 'intern.p2@tcmacademy.co.za');
+update public.profiles set created_at = now() - interval '30 days', status = 'active' where id in (tests.id('intern.p1'), tests.id('intern.p2'));
+insert into public.intern_days (intern_id, day, signature_path, first_name_snapshot, surname_snapshot)
+values (tests.id('intern.p1'), private.today_sa() - 3, 'intern/x/p1.png', 'Pro', 'One'),
+       (tests.id('intern.p2'), private.today_sa() - 3, 'intern/x/p2.png', 'Pro', 'Two');
+
+select tests.login('manager');
+set role authenticated;
+select tests.throws($$select public.save_programme(null, 'Gauteng 2026', null, null)$$, 'a manager cannot create programmes', '%super administrator%');
+reset role;
+select tests.login('super');
+set role authenticated;
+select tests.throws($$select public.save_programme(null, 'GP', null, null)$$, 'a programme needs a real name', '%at least 3%');
+select tests.throws($$select public.save_programme(null, 'Gauteng 2026', '2026-12-01', '2026-01-01')$$, 'end date before start is refused', '%before the start%');
+create temp table prog as select (public.save_programme(null, 'Gauteng 2026', '2026-01-12', '2026-12-11')).id as id;
+grant select on prog to authenticated;
+select tests.throws($$select public.save_programme(null, ' gauteng 2026 ', null, null)$$, 'programme names are unique', '%already a programme%');
+select tests.ok(public.set_intern_programme(array[tests.id('intern.p1'), tests.id('intern.p2'), tests.id('fac.sys')], (select id from prog), 'intake') = 2,
+  'interns (only) are put in a programme');
+reset role;
+select tests.login('intern.p1');
+set role authenticated;
+select tests.ok(tests.count($$select 1 from public.programmes$$) = 0, 'an intern cannot list programmes');
+select tests.throws($$select public.set_intern_programme(array[tests.id('intern.p1')], null)$$, 'an intern cannot change their programme', '%super administrator%');
+select tests.throws($$update public.profiles set programme_id = null where id = tests.id('intern.p1')$$, 'an intern cannot write their programme directly');
+select tests.throws($$select public.delete_programme_records((select id from prog), 'Gauteng 2026', 'finished')$$, 'an intern cannot delete a programme', '%super administrator%');
+reset role;
+select tests.login('super');
+set role authenticated;
+select tests.throws($$select public.delete_programme_records((select id from prog), 'Gauteng', 'finished')$$, 'the programme name must be typed exactly', '%Type the programme name%');
+select tests.throws($$select public.delete_programme_records((select id from prog), 'Gauteng 2026', 'x')$$, 'deleting a programme needs a reason', '%reason%');
+create temp table progdel as select public.delete_programme_records((select id from prog), 'gauteng 2026', 'Programme completed') as r;
+reset role;
+select tests.ok((select (r ->> 'interns')::int = 2 and (r ->> 'days')::int = 2 and jsonb_array_length(r -> 'paths') = 2 from progdel),
+  'deleting a programme reports its interns, days and signature files');
+select tests.ok(not exists (select 1 from public.profiles where id in (tests.id('intern.p1'), tests.id('intern.p2')))
+                and not exists (select 1 from auth.users where id in (tests.id('intern.p1'), tests.id('intern.p2')))
+                and not exists (select 1 from public.intern_days where intern_id in (tests.id('intern.p1'), tests.id('intern.p2'))),
+  'the programme''s accounts and attendance are gone');
+select tests.ok((select status = 'deleted' and (deleted_summary ->> 'interns')::int = 2 from public.programmes where id = (select id from prog)),
+  'the programme stays with counts only');
+select tests.ok(exists (select 1 from public.audit_logs where action = 'delete_programme_records' and reason = 'Programme completed'),
+  'deleting a programme is audited');
+select tests.ok(exists (select 1 from public.profiles where id = tests.id('intern.fix')), 'interns outside the programme are untouched');
+
 \o
 \echo 'All access-control tests passed.'

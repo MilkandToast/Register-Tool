@@ -4,17 +4,17 @@ import { useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import type { EntryStatus } from "@/lib/types";
 
+const LABELS: Record<string, string> = { excused: "Excused", absent: "Absent", signed: "Signed" };
+
 export function CorrectionForm({
   sessionId,
   studentId,
-  studentName,
   hasSignature,
   onDone,
   onCancel,
 }: {
   sessionId: string;
   studentId: string;
-  studentName: string;
   hasSignature: boolean;
   onDone: () => void;
   onCancel: () => void;
@@ -23,6 +23,7 @@ export function CorrectionForm({
   const [reason, setReason] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const options: EntryStatus[] = ["excused", "absent", ...(hasSignature ? (["signed"] as const) : [])];
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
@@ -41,20 +42,32 @@ export function CorrectionForm({
   }
 
   return (
-    <form onSubmit={save} className="space-y-3 rounded-lg border border-slate-200 bg-slate-50 p-3">
-      <p className="text-sm font-semibold">Correct entry for {studentName}</p>
-      <div className="flex flex-wrap gap-2">
-        {(["excused", "absent", ...(hasSignature ? (["signed"] as const) : [])] as EntryStatus[]).map((s) => (
-          <label key={s} className="flex items-center gap-1.5 text-sm capitalize">
-            <input type="radio" name="status" checked={status === s} onChange={() => setStatus(s)} /> {s}
-          </label>
-        ))}
+    <form onSubmit={save} className="space-y-4">
+      <fieldset>
+        <legend className="label">Mark as</legend>
+        <div className="grid grid-cols-3 gap-2">
+          {options.map((s) => (
+            <label
+              key={s}
+              className={`flex min-h-11 cursor-pointer items-center justify-center rounded-lg border text-sm font-medium has-focus-visible:ring-2 has-focus-visible:ring-brand-600 ${
+                status === s ? "border-brand-600 bg-brand-50 text-brand-700" : "border-slate-300 bg-white text-slate-700"
+              }`}
+            >
+              <input type="radio" name="status" className="sr-only" checked={status === s} onChange={() => setStatus(s)} />
+              {LABELS[s]}
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      <div>
+        <label className="label" htmlFor="correct-reason">Reason</label>
+        <input id="correct-reason" className="input" placeholder="For example: sick note received" value={reason} onChange={(e) => setReason(e.target.value)} />
+        <p className="mt-1 text-xs text-slate-500">Saved in the audit log.</p>
       </div>
-      <input className="input" placeholder="Reason (required, for the audit log)" value={reason} onChange={(e) => setReason(e.target.value)} />
-      {error && <p className="alert-error">{error}</p>}
-      <div className="flex gap-2">
-        <button className="btn-primary" disabled={busy}>Save correction</button>
+      {error && <p className="alert-error" role="alert">{error}</p>}
+      <div className="flex justify-end gap-2">
         <button type="button" className="btn-secondary" onClick={onCancel}>Cancel</button>
+        <button className="btn-primary" disabled={busy}>{busy ? "Saving..." : "Save correction"}</button>
       </div>
     </form>
   );

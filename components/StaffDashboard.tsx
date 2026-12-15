@@ -32,6 +32,14 @@ export function StaffDashboard({ classes, manageable }: { classes: ClassRow[]; m
   const [grace, setGrace] = useState(15);
   const [confirmClose, setConfirmClose] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState("");
+
+  // short "done" note after a correction; hides itself
+  useEffect(() => {
+    if (!notice) return;
+    const t = setTimeout(() => setNotice(""), 5000);
+    return () => clearTimeout(t);
+  }, [notice]);
 
   const canManage = manageable.includes(classId);
   const cls = classes.find((c) => c.id === classId);
@@ -108,6 +116,11 @@ export function StaffDashboard({ classes, manageable }: { classes: ClassRow[]; m
     refresh();
   }
 
+  function changed(message?: string) {
+    if (message) setNotice(message);
+    refresh();
+  }
+
   const signed = rows.filter((r) => r.entry?.status === "signed").length;
   const late = rows.filter((r) => r.entry?.status === "signed" && r.entry.is_late).length;
 
@@ -115,63 +128,88 @@ export function StaffDashboard({ classes, manageable }: { classes: ClassRow[]; m
     return <p className="alert-info">You have not been given access to a class yet. Ask the super administrator.</p>;
   }
 
+  const notSigned = rows.filter((r) => !r.entry).length;
+  const pct = rows.length ? Math.round((signed / rows.length) * 100) : 0;
+
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Live register</h1>
-          <p className="text-sm text-slate-600">{formatDate(todayLocal())}</p>
-        </div>
-        {classes.length > 1 && (
-          <div className="flex gap-1 rounded-lg bg-slate-200 p-1">
-            {classes.map((c) => (
-              <button
-                key={c.id}
-                onClick={() => setClassId(c.id)}
-                className={`rounded-md px-3 py-1.5 text-sm font-medium ${c.id === classId ? "bg-white shadow-sm" : "text-slate-600"}`}
-              >
-                {c.name}
-              </button>
-            ))}
-          </div>
-        )}
+      <div>
+        <h1 className="text-2xl font-semibold tracking-tight">Live register</h1>
+        <p className="text-sm text-slate-600">{formatDate(todayLocal())}</p>
       </div>
 
-      {error && <p className="alert-error">{error}</p>}
+      {classes.length > 1 && (
+        <div className="flex flex-wrap gap-2" role="group" aria-label="Class">
+          {classes.map((c) => (
+            <button
+              key={c.id}
+              type="button"
+              aria-pressed={c.id === classId}
+              onClick={() => setClassId(c.id)}
+              className={`min-h-11 rounded-full border px-4 text-sm font-medium ${
+                c.id === classId ? "border-brand-600 bg-brand-600 text-white" : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+              }`}
+            >
+              {c.name}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {error && <p className="alert-error" role="alert">{error}</p>}
+      {notice && <p className="alert-success" role="status">{notice}</p>}
 
       {loading ? (
         <LoadingBlock rows={4} />
       ) : session ? (
         <>
-          <div className="card flex flex-wrap items-center justify-between gap-4">
-            <div>
-              <p className="text-sm font-semibold uppercase tracking-wide text-emerald-700">Register open</p>
-              <p className="text-lg font-semibold">{cls?.name}{session.label ? ` · ${session.label}` : ""}</p>
-              <p className="text-sm text-slate-600">
-                Opened {formatTime(session.opened_at)}
-                {session.starts_at ? ` · starts ${formatTime(session.starts_at).slice(0, 5)}, ${session.grace_minutes} min grace` : ""}
-              </p>
-            </div>
-            <div className="flex items-center gap-6">
-              <div className="text-center">
-                <p className="text-3xl font-semibold tabular-nums">{signed}<span className="text-lg text-slate-400">/{rows.length}</span></p>
-                <p className="text-xs text-slate-500">signed{late ? ` · ${late} late` : ""}</p>
+          <div className="card space-y-3">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <p className="text-sm font-semibold text-emerald-700">Register open</p>
+                <p className="text-lg font-semibold">{cls?.name}{session.label ? ` · ${session.label}` : ""}</p>
+                <p className="text-sm text-slate-600">
+                  Opened {formatTime(session.opened_at).slice(0, 5)}
+                  {session.starts_at ? ` · starts ${formatTime(session.starts_at).slice(0, 5)}, late after ${session.grace_minutes} min` : ""}
+                </p>
               </div>
               {canManage && (
                 <button className="btn-secondary" onClick={() => setConfirmClose(true)}>Close register</button>
               )}
-              {confirmClose && (
-                <CloseRegisterDialog
-                  className={cls?.name ?? ""}
-                  notSigned={rows.length - signed}
-                  busy={busy}
-                  onConfirm={closeRegister}
-                  onCancel={() => setConfirmClose(false)}
-                />
-              )}
             </div>
+            <div>
+              <p className="flex items-baseline justify-between gap-2">
+                <span className="text-2xl font-semibold tabular-nums">
+                  {signed} <span className="text-base font-normal text-slate-500">of {rows.length} signed</span>
+                </span>
+                <span className="text-sm text-slate-600">
+                  {late ? `${late} late · ` : ""}{notSigned} still to sign
+                </span>
+              </p>
+              <div
+                className="mt-2 h-2 overflow-hidden rounded-full bg-slate-200"
+                role="progressbar"
+                aria-label="Signed"
+                aria-valuemin={0}
+                aria-valuemax={rows.length}
+                aria-valuenow={signed}
+              >
+                <div className="h-full rounded-full bg-emerald-600 transition-[width] duration-500" style={{ width: `${pct}%` }} />
+              </div>
+            </div>
+            {confirmClose && (
+              <CloseRegisterDialog
+                className={cls?.name ?? ""}
+                notSigned={notSigned}
+                busy={busy}
+                onConfirm={closeRegister}
+                onCancel={() => setConfirmClose(false)}
+              />
+            )}
           </div>
-          {session.session_date === todayLocal() && <ClassCode sessionId={session.id} className={cls?.name ?? ""} />}
+          {session.session_date === todayLocal() && (
+            <ClassCode sessionId={session.id} className={cls?.name ?? ""} progress={`${signed} of ${rows.length} signed`} />
+          )}
           {session.session_date < todayLocal() && (
             <p className="alert-error">
               This register was opened on {formatDate(session.session_date)} and was never closed. Students can no longer sign it.
@@ -179,7 +217,7 @@ export function StaffDashboard({ classes, manageable }: { classes: ClassRow[]; m
             </p>
           )}
           <div className="card p-0">
-            <RosterTable rows={rows} sessionId={session.id} canCorrect={canManage} onChanged={refresh} />
+            <RosterTable rows={rows} sessionId={session.id} canCorrect={canManage} onChanged={changed} />
           </div>
         </>
       ) : canManage ? (
@@ -202,7 +240,7 @@ export function StaffDashboard({ classes, manageable }: { classes: ClassRow[]; m
               <input id="grace" type="number" min={0} max={240} className="input" value={grace} onChange={(e) => setGrace(Number(e.target.value))} />
             </div>
           </div>
-          <button className="btn-primary" disabled={busy}>{busy ? "Opening..." : "Open register"}</button>
+          <button className="btn-primary w-full sm:w-auto" disabled={busy}>{busy ? "Opening..." : "Open register"}</button>
         </form>
       ) : (
         <div className="card">

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BackupReminder } from "@/components/admin/BackupReminder";
 import { ConfirmDelete } from "@/components/ConfirmDelete";
 import { DeletedItems } from "@/components/DeletedItems";
@@ -44,7 +44,6 @@ export function HistoryBrowser({
   const [backupLogged, setBackupLogged] = useState(0);
   const [from, setFrom] = useState(daysAgo(30));
   const [to, setTo] = useState(todayLocal());
-  const [search, setSearch] = useState("");
   const [sessions, setSessions] = useState<SessionWithCounts[]>([]);
   const [selected, setSelected] = useState<Session | null>(null);
   const [rows, setRows] = useState<RosterRow[]>([]);
@@ -55,6 +54,7 @@ export function HistoryBrowser({
   const [day, setDay] = useState(todayLocal());
   const [group, setGroup] = useState<BackupGroup>("all");
 
+  const detailRef = useRef<HTMLDivElement>(null);
   const classById = useMemo(() => new Map(classes.map((c) => [c.id, c])), [classes]);
 
   const loadSessions = useCallback(async () => {
@@ -85,6 +85,10 @@ export function HistoryBrowser({
     async (s: Session) => {
       setSelected(s);
       setRows([]);
+      // on phones the details sit under the list, so bring them into view
+      if (window.matchMedia("(max-width: 1023px)").matches) {
+        requestAnimationFrame(() => detailRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
+      }
       try {
         setRows(await loadRoster(supabase, s));
       } catch (e) {
@@ -214,10 +218,6 @@ export function HistoryBrowser({
     return null;
   }
 
-  const term = search.trim().toLowerCase();
-  const visibleRows = term
-    ? rows.filter((r) => `${r.firstName} ${r.surname} ${r.employeeNumber ?? ""}`.toLowerCase().includes(term))
-    : rows;
 
   return (
     <div className="space-y-4">
@@ -297,7 +297,7 @@ export function HistoryBrowser({
       {error && <p className="alert-error">{error}</p>}
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[22rem_1fr]">
-        <div className="card max-h-[70vh] overflow-y-auto p-0">
+        <div className="card max-h-[50vh] self-start overflow-y-auto p-0 lg:max-h-[70vh]">
           {sessions.length === 0 ? (
             <p className="p-4 text-sm text-slate-600">No registers in this period.</p>
           ) : (
@@ -306,13 +306,18 @@ export function HistoryBrowser({
                 <li key={s.id}>
                   <button
                     onClick={() => openSession(s)}
-                    className={`flex w-full items-center justify-between border-b border-slate-100 px-4 py-3 text-left hover:bg-slate-50 ${selected?.id === s.id ? "bg-brand-50" : ""}`}
+                    aria-current={selected?.id === s.id ? "true" : undefined}
+                    className={`flex min-h-14 w-full items-center justify-between gap-3 border-b border-slate-100 px-4 py-3 text-left hover:bg-slate-50 ${selected?.id === s.id ? "bg-brand-50" : ""}`}
                   >
                     <span>
                       <span className="block text-sm font-medium">{formatDate(s.session_date)}{s.label ? ` · ${s.label}` : ""}</span>
                       <span className="block text-xs text-slate-500">{classById.get(s.class_id)?.name} · {s.status === "open" ? "open now" : `closed ${formatTime(s.closed_at).slice(0, 5)}`}</span>
                     </span>
-                    <span className="text-sm tabular-nums text-slate-600">{s.signed}{s.status === "closed" ? `/${s.total}` : ""}</span>
+                    {s.status === "open" ? (
+                      <span className="pill bg-emerald-100 text-emerald-800">Open · {s.signed}</span>
+                    ) : (
+                      <span className="text-sm tabular-nums text-slate-600">{s.signed}/{s.total} signed</span>
+                    )}
                   </button>
                 </li>
               ))}
@@ -320,7 +325,7 @@ export function HistoryBrowser({
           )}
         </div>
 
-        <div className="card p-0">
+        <div className="card scroll-mt-20 p-0" ref={detailRef}>
           {!selected ? (
             <p className="p-4 text-sm text-slate-600">Choose a register on the left to see who signed and to download it.</p>
           ) : (
@@ -349,11 +354,8 @@ export function HistoryBrowser({
                   )}
                 </div>
               </div>
-              <div className="p-4 pb-0">
-                <input className="input" placeholder="Search name, surname or employee number" value={search} onChange={(e) => setSearch(e.target.value)} />
-              </div>
               <RosterTable
-                rows={visibleRows}
+                rows={rows}
                 sessionId={selected.id}
                 canCorrect={manageable.includes(selected.class_id)}
                 canDelete={isSuper && selected.status === "closed"}

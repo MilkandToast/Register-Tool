@@ -22,7 +22,7 @@ export function navFor(viewer: Viewer): NavItem[] {
     items.push({ href: "/staff/history", label: "History", short: "History", icon: "history" });
   }
   if (r.includes("super_admin") || r.includes("manager")) {
-    items.push({ href: "/admin", label: "Admin", short: "Admin", icon: "admin" });
+    items.push({ href: "/admin/students", label: "Admin", short: "Admin", icon: "admin" });
   }
   items.push({ href: "/profile", label: "Profile", short: "Profile", icon: "profile" });
   return items;

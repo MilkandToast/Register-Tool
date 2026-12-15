@@ -91,16 +91,16 @@ export function StudentBulkBar({
   }
 
   return (
-    <div className="card space-y-3 border-brand-100 bg-brand-50">
+    <div className="sticky top-16 z-20 space-y-3 rounded-xl bg-brand-900 p-3 text-white shadow-lg md:top-4" role="region" aria-label="Actions for ticked people">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="font-medium">{selected.length} selected</span>
-        <button className="text-sm text-slate-600 hover:underline" onClick={onClear}>Clear</button>
+        <span className="font-semibold">{selected.length} selected</span>
+        <button className="text-sm text-brand-100 underline-offset-2 hover:underline" onClick={onClear}>Clear</button>
       </div>
       <div className="flex flex-wrap items-end gap-2">
         {!interns && (
           <div>
-            <label className="label" htmlFor="bulk-class">Class</label>
-            <select id="bulk-class" className="input py-1.5 text-sm" value={classId} onChange={(e) => setClassId(e.target.value)}>
+            <label className="mb-1 block text-xs font-medium text-brand-100" htmlFor="bulk-class">Class</label>
+            <select id="bulk-class" className="input text-slate-900" value={classId} onChange={(e) => setClassId(e.target.value)}>
               <option value="">Keep their class</option>
               {classes.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
@@ -128,7 +128,7 @@ export function StudentBulkBar({
       </div>
 
       {confirm === "deactivate" && (
-        <div className="space-y-2 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm">
+        <div className="space-y-2 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-slate-900">
           <p>
             Deactivate {count("deactivate")} {count("deactivate") === 1 ? noun : `${noun}s`}? They can&apos;t sign any more, but their past
             attendance stays on record. Use this to reject sign-ups too. You can reactivate them later.
@@ -140,7 +140,7 @@ export function StudentBulkBar({
         </div>
       )}
       {confirm === "delete" && (
-        <div className="space-y-2 rounded-md border border-red-200 bg-red-50 p-3 text-sm">
+        <div className="space-y-2 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-slate-900">
           <p>
             This permanently deletes {selected.length} {selected.length === 1 ? "account" : "accounts"} and <strong>all of their attendance records and signatures</strong>.
             It can&apos;t be undone. To keep their records, deactivate instead.

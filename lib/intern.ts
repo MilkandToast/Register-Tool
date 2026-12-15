@@ -9,6 +9,25 @@ export function isInternEmail(email: string): boolean {
   return /^[^@\s]+@[^@\s]+$/.test(email.trim()) && INTERN_EMAIL_DOMAINS.includes(domain);
 }
 
+// MAN numbers are exactly 5 characters: 2 letters, then a letter or digit,
+// then 2 digits (AB123 or ABC12), as on the HR intake sheet.
+export const MAN_NUMBER_LENGTH = 5;
+export function isValidManNumber(value: string): boolean {
+  return /^[A-Z]{2}[A-Z0-9][0-9]{2}$/.test(value.trim().toUpperCase());
+}
+// what the box keeps while typing: capitals and digits, at most 5
+export function cleanManNumber(value: string): string {
+  return value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, MAN_NUMBER_LENGTH);
+}
+
+// The domain part of a typed email when it is not a TCM work address
+// (used to warn while typing), or null when it is fine or not finished.
+export function wrongEmailDomain(email: string): string | null {
+  const at = email.trim().toLowerCase().split("@");
+  if (at.length !== 2 || !at[1] || !at[1].includes(".")) return null;
+  return INTERN_EMAIL_DOMAINS.includes(at[1]) ? null : at[1];
+}
+
 // A manager or mentor is given by name, never by staff (MAN) number.
 export function isValidMentorName(name: string): boolean {
   const n = name.trim();

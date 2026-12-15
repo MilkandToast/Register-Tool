@@ -2,6 +2,7 @@ import type { EmailOtpType } from "@supabase/supabase-js";
 import { NextResponse, type NextRequest } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { IDLE_COOKIE, IDLE_MS } from "@/lib/idle";
+import { safeRedirectPath } from "@/lib/redirect";
 
 // Target of the links in sign-up and password-reset emails.
 export async function GET(request: NextRequest) {
@@ -10,8 +11,7 @@ export async function GET(request: NextRequest) {
   const type = searchParams.get("type") as EmailOtpType | null;
   const code = searchParams.get("code");
   const next = searchParams.get("next");
-  // only allow same-site relative redirects
-  const safeNext = next && next.startsWith("/") && !next.startsWith("//") ? next : "/";
+  const safeNext = safeRedirectPath(next);
 
   const supabase = await createClient();
   let failed = true;

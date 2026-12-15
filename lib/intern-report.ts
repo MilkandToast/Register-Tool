@@ -82,7 +82,9 @@ export function buildReport(
       const signed = signedDays.get(intern.id);
       const marks = days.map((d) => markFor(intern, d, !!signed?.has(d), today));
       const present = marks.filter((m) => m === "present").length;
-      const absent = marks.filter((m) => m === "absent").length;
+      // today isn't over yet: an unsigned today shows "Not signed yet" and
+      // is not counted (or flagged) as an absence until the day has passed
+      const absent = marks.filter((m, k) => m === "absent" && days[k] !== today).length;
       return { intern, marks, present, absent, flagged: absent >= flagAt };
     });
   return rows.sort(
@@ -126,6 +128,7 @@ export interface ReportExport {
   days: string[];
   rows: ReportRow[];
   monthly: boolean;
+  today?: string; // an unsigned today reads "Not signed yet", not Absent
 }
 
 export async function buildInternReportXlsx(r: ReportExport): Promise<ArrayBuffer> {
@@ -140,14 +143,15 @@ export async function buildInternReportXlsx(r: ReportExport): Promise<ArrayBuffe
   ws.addRow([`Present = signed in that day. Absent = a weekday without a signature. Blank = weekend, before joining or not yet.`]);
   const header = ws.addRow([...fixed, ...dayCols, ...tail]);
   header.font = { bold: true };
-  const label = (m: Mark) => (m === "present" ? (r.monthly ? "P" : "Present") : m === "absent" ? (r.monthly ? "A" : "Absent") : "");
+  const label = (m: Mark, day: string) =>
+    m === "present" ? (r.monthly ? "P" : "Present") : m === "absent" ? (day === r.today ? (r.monthly ? "-" : "Not signed yet") : r.monthly ? "A" : "Absent") : "";
   for (const row of r.rows) {
     const i = row.intern;
-    const cells = [i.region, i.workLocation, i.department, i.mentorName, i.firstName, i.surname, i.employeeNumber ?? "", ...row.marks.map(label), row.present, row.absent];
+    const cells = [i.region, i.workLocation, i.department, i.mentorName, i.firstName, i.surname, i.employeeNumber ?? "", ...row.marks.map((m, k) => label(m, r.days[k])), row.present, row.absent];
     if (r.monthly) cells.push(row.flagged ? "Yes" : "");
     const added = ws.addRow(cells);
     row.marks.forEach((m, k) => {
-      if (m === "absent") added.getCell(fixed.length + 1 + k).font = { color: { argb: "FFB91C1C" } };
+      if (m === "absent" && r.days[k] !== r.today) added.getCell(fixed.length + 1 + k).font = { color: { argb: "FFB91C1C" } };
     });
   }
   ws.columns.forEach((c, k) => {

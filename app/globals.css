@@ -101,12 +101,12 @@ body {
 @utility table {
   @apply w-full text-left text-sm;
   & th {
-    @apply border-b border-border px-3 py-2 text-xs font-semibold uppercase tracking-wide text-slate-500;
+    @apply border-b border-border px-3 py-2 text-xs font-semibold uppercase tracking-wide text-slate-500 whitespace-nowrap;
   }
   & td {
     @apply border-b border-slate-100 px-3 py-2 align-middle;
   }
 }
 @utility pill {
-  @apply inline-flex items-center rounded-full px-2 py-0.5 text-xs font-semibold;
+  @apply inline-flex items-center rounded-full px-2 py-0.5 text-xs font-semibold whitespace-nowrap;
 }

@@ -11,7 +11,32 @@ interface CodeState {
 
 // The 4-digit classroom code for an open register. It changes every 10
 // minutes; this fetches the new one when the old one expires.
-export function ClassCode({ sessionId, className }: { sessionId: string; className: string }) {
+const CODE_SECONDS = 600; // a code lasts 10 minutes
+
+// Countdown ring: full when a new code arrives, empty when it is about to change.
+function Ring({ left, size, stroke }: { left: number; size: number; stroke: string }) {
+  const r = 15;
+  const c = 2 * Math.PI * r;
+  const part = Math.min(1, left / CODE_SECONDS);
+  return (
+    <svg viewBox="0 0 36 36" width={size} height={size} aria-hidden="true">
+      <circle cx="18" cy="18" r={r} fill="none" stroke="currentColor" strokeOpacity="0.2" strokeWidth="4" />
+      <circle
+        cx="18"
+        cy="18"
+        r={r}
+        fill="none"
+        stroke={stroke}
+        strokeWidth="4"
+        strokeLinecap="round"
+        strokeDasharray={`${c * part} ${c}`}
+        transform="rotate(-90 18 18)"
+      />
+    </svg>
+  );
+}
+
+export function ClassCode({ sessionId, className, progress }: { sessionId: string; className: string; progress?: string }) {
   const [state, setState] = useState<CodeState | null>(null);
   const [error, setError] = useState("");
   const [now, setNow] = useState(() => Date.now());
@@ -61,10 +86,16 @@ export function ClassCode({ sessionId, className }: { sessionId: string; classNa
 
   if (big && state) {
     return (
-      <div className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-brand-900 text-white" onClick={() => setBig(false)}>
+      <div className="fixed inset-0 z-50 m-0 flex flex-col items-center justify-center overflow-hidden bg-brand-900 text-white" onClick={() => setBig(false)}>
         <p className="text-2xl text-brand-100">{className} · classroom code</p>
         <p className="my-6 font-mono text-[28vw] font-bold leading-none tracking-widest tabular-nums sm:text-[20vw]">{state.code}</p>
-        <p className="text-xl text-brand-100">New code in {mmss}</p>
+        <div className="flex items-center gap-4 text-xl text-brand-100">
+          <Ring left={left} size={56} stroke="#ffb020" />
+          <span>
+            New code in {mmss}
+            {progress ? ` · ${progress}` : ""}
+          </span>
+        </div>
         <p className="mt-8 text-sm text-brand-100/70">Tap anywhere or press Esc to close</p>
       </div>
     );
@@ -72,18 +103,26 @@ export function ClassCode({ sessionId, className }: { sessionId: string; classNa
 
   return (
     <div className="card flex flex-wrap items-center justify-between gap-4">
-      <div>
-        <p className="text-sm font-semibold uppercase tracking-wide text-slate-500">Classroom code</p>
+      <div className="min-w-0">
+        <p className="text-sm font-semibold text-slate-500">Classroom code</p>
         {error ? (
           <p className="alert-error mt-1">{error}</p>
         ) : (
-          <>
+          <div className="mt-1 flex items-center gap-3">
             <p className="font-mono text-5xl font-bold tracking-widest tabular-nums">{state?.code ?? "····"}</p>
-            <p className="text-xs text-slate-500">{state ? `New code in ${mmss}. Students type it when they sign.` : "Loading..."}</p>
-          </>
+            {state && (
+              <span className="flex items-center gap-1.5 text-sm text-slate-600">
+                <span className="text-brand-600">
+                  <Ring left={left} size={28} stroke="currentColor" />
+                </span>
+                <span className="tabular-nums">{mmss}</span>
+              </span>
+            )}
+          </div>
         )}
+        <p className="mt-1 text-xs text-slate-500">{state ? "Students type this code when they sign. It changes every 10 minutes." : "Loading..."}</p>
       </div>
-      <button className="btn-secondary" onClick={() => setBig(true)} disabled={!state}>Show on projector</button>
+      <button className="btn-primary w-full sm:w-auto" onClick={() => setBig(true)} disabled={!state}>Show on projector</button>
     </div>
   );
 }

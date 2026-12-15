@@ -43,7 +43,8 @@ describe("buildReport", () => {
   );
   it("counts and flags 3+ absences, flagged first", () => {
     expect(rows.map((r) => r.intern.id)).toEqual(["bad", "gone", "good"]);
-    expect(rows[0]).toMatchObject({ present: 0, absent: 9, flagged: true });
+    expect(rows[0]).toMatchObject({ present: 0, absent: 8, flagged: true });
+    // today (unsigned) is "not signed yet", not one of the 8
     expect(rows.find((r) => r.intern.id === "good")).toMatchObject({ present: 11, absent: 0, flagged: false });
   });
   it("shows deactivated interns only for days they signed", () => {
@@ -63,12 +64,12 @@ describe("filters and Excel", () => {
     const week = weekOf("2026-12-14");
     const rows = buildReport(list, new Map([["a", new Set(["2026-12-14"])]]), week.days, "2026-12-15");
     const wb = new ExcelJS.Workbook();
-    await wb.xlsx.load(await buildInternReportXlsx({ title: "Week", days: week.days, rows, monthly: false }));
+    await wb.xlsx.load(await buildInternReportXlsx({ title: "Week", days: week.days, rows, monthly: false, today: "2026-12-15" }));
     const ws = wb.worksheets[0];
     expect((ws.getRow(3).values as unknown[]).slice(1)).toEqual(
       ["Region", "Location", "Department", "Manager or mentor", "Name", "Surname", "MAN no.", "Mon, 14 Dec", "Tue, 15 Dec", "Wed, 16 Dec", "Thu, 17 Dec", "Fri, 18 Dec", "Present", "Absent"],
     );
     const a = (ws.getRow(4).values as unknown[]).slice(1);
-    expect(a.slice(7, 14)).toEqual(["Present", "Absent", "", "", "", 1, 1]);
+    expect(a.slice(7, 14)).toEqual(["Present", "Not signed yet", "", "", "", 1, 0]);
   });
 });

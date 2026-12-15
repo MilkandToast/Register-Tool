@@ -25,6 +25,7 @@ export interface ExportSession {
 }
 
 export interface InternExportRow {
+  internId?: string;
   firstName: string;
   surname: string;
   employeeNumber: string | null;
@@ -40,6 +41,28 @@ export interface InternExportSection {
   region: string;
   day: string;
   rows: InternExportRow[];
+}
+
+// The standard PDF fonts only know Western European letters. Accents are
+// kept where the font has them, otherwise the base letter (or "?") is used,
+// so an unusual name can never stop the export.
+export function pdfSafe(s: string, font: PDFFont): string {
+  let out = "";
+  for (const ch of s) {
+    try {
+      font.encodeText(ch);
+      out += ch;
+    } catch {
+      const base = ch.normalize("NFKD").replace(/[̀-ͯ]/g, "");
+      try {
+        font.encodeText(base);
+        out += base;
+      } catch {
+        out += "?";
+      }
+    }
+  }
+  return out;
 }
 
 function statusLabel(r: ExportRow): string {
@@ -80,13 +103,13 @@ export async function buildRegisterPdf(sessions: ExportSession[], interns: Inter
   const rowH = 26;
 
   const text = (page: PDFPage, s: string, x: number, y: number, size = 9, f: PDFFont = font, color = rgb(0.1, 0.1, 0.15)) => {
-    let str = s;
+    let str = pdfSafe(s, f);
     // keep text inside its cell
     while (str.length > 1 && f.widthOfTextAtSize(str, size) > 400) str = str.slice(0, -1);
     page.drawText(str, { x, y, size, font: f, color });
   };
   const fit = (s: string, maxW: number, size: number, f: PDFFont) => {
-    let str = s;
+    let str = pdfSafe(s, f);
     while (str.length > 1 && f.widthOfTextAtSize(str, size) > maxW) str = str.slice(0, -2) + "…";
     return str;
   };
@@ -182,12 +205,11 @@ export async function buildRegisterPdf(sessions: ExportSession[], interns: Inter
   // interns: one section per region, Present or Absent, no times
   const icols = [
     { title: "#", w: 22 },
-    { title: "Name", w: 80 },
-    { title: "Surname", w: 90 },
-    { title: "MAN no.", w: 62 },
-    { title: "Location", w: 100 },
-    { title: "Status", w: 50 },
-    { title: "Signature", w: W - 2 * M - 404 },
+    { title: "Name", w: 88 },
+    { title: "Surname", w: 98 },
+    { title: "Employee no.", w: 72 },
+    { title: "Status", w: 56 },
+    { title: "Signature", w: W - 2 * M - 336 },
   ];
   for (const section of interns) {
     let page = pdf.addPage([W, H]);
@@ -224,16 +246,16 @@ export async function buildRegisterPdf(sessions: ExportSession[], interns: Inter
       }
       const base = y - rowH + 9;
       const present = r.status === "present";
-      const cells = [String(i + 1), r.firstName, r.surname, r.employeeNumber ?? "", r.workLocation, present ? "Present" : "Absent"];
+      const cells = [String(i + 1), r.firstName, r.surname, r.employeeNumber ?? "", present ? "Present" : "Absent"];
       let x = M + 4;
       cells.forEach((c, ci) => {
-        text(page, fit(c, icols[ci].w - 6, 9, font), x, base, 9, font, present || ci < 5 ? rgb(0.1, 0.1, 0.15) : rgb(0.6, 0.1, 0.1));
+        text(page, fit(c, icols[ci].w - 6, 9, font), x, base, 9, font, present || ci < 4 ? rgb(0.1, 0.1, 0.15) : rgb(0.6, 0.1, 0.1));
         x += icols[ci].w;
       });
       if (r.signature) {
         try {
           const img = await pdf.embedPng(r.signature);
-          const scale = Math.min((icols[6].w - 8) / img.width, (rowH - 4) / img.height);
+          const scale = Math.min((icols[5].w - 8) / img.width, (rowH - 4) / img.height);
           page.drawImage(img, { x, y: y - rowH + 2, width: img.width * scale, height: img.height * scale });
         } catch {
           text(page, "(signature unreadable)", x, base, 8);

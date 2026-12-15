@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { AuthCard } from "@/components/AppShell";
 import { isValidCellphone, normaliseCellphone } from "@/lib/format";
-import { INTERN_EMAIL_DOMAINS, isInternEmail, isValidMentorName } from "@/lib/intern";
+import { INTERN_EMAIL_DOMAINS, MAN_NUMBER_LENGTH, cleanManNumber, isInternEmail, isValidManNumber, isValidMentorName, wrongEmailDomain } from "@/lib/intern";
 import { PRIVACY_VERSION } from "@/lib/privacy";
 import { createClient } from "@/lib/supabase/client";
 import { markActive } from "@/lib/idle";
@@ -54,13 +54,14 @@ export default function SignupPage() {
     const cellphone = normaliseCellphone(form.cellphone);
     const employeeNumber = form.employeeNumber.trim();
     if (!form.firstName.trim() || !form.surname.trim()) return setError("Please enter your name and surname.");
-    if (!/^[A-Za-z0-9-]{1,30}$/.test(employeeNumber)) return setError(`${intern ? "MAN number" : "Employee number"} may only contain letters, numbers and dashes.`);
+    if (intern && !isValidManNumber(employeeNumber)) return setError("Your MAN number must be exactly 5 characters, for example AB123.");
+    if (!intern && !/^[A-Za-z0-9-]{1,30}$/.test(employeeNumber)) return setError("Employee number may only contain letters, numbers and dashes.");
     if (intern) {
       if (!form.regionId) return setError("Please choose your region.");
       if (!form.workLocation.trim()) return setError("Please enter where you work.");
       if (!form.department.trim()) return setError("Please enter your department.");
       if (!isValidMentorName(form.mentorName)) return setError("Type your manager or mentor's name, not their MAN number.");
-      if (!isInternEmail(form.email)) return setError("Interns must use a TCM email address (@tcmacademy.co.za or @tcm.co.za).");
+      if (!isInternEmail(form.email)) return setError("Use your TCM work email. Only addresses ending in @tcmacademy.co.za or @tcm.co.za are accepted.");
     } else if (!isValidCellphone(cellphone)) {
       return setError("Please enter a valid cellphone number, for example 082 123 4567.");
     }
@@ -169,7 +170,30 @@ export default function SignupPage() {
         </div>
         <div>
           <label className="label" htmlFor="employeeNumber">{intern ? "MAN number" : "Employee number"}</label>
-          <input id="employeeNumber" required autoCapitalize={intern ? "characters" : undefined} className="input" value={form.employeeNumber} onChange={set("employeeNumber")} />
+          {intern ? (
+            <>
+              <input
+                id="employeeNumber"
+                required
+                autoCapitalize="characters"
+                autoComplete="off"
+                spellCheck={false}
+                maxLength={MAN_NUMBER_LENGTH}
+                placeholder="AB123"
+                aria-describedby="man-help"
+                className="input font-mono tracking-widest uppercase"
+                value={form.employeeNumber}
+                onChange={(e) => setForm((f) => ({ ...f, employeeNumber: cleanManNumber(e.target.value) }))}
+              />
+              <p id="man-help" className={`mt-1 text-xs ${form.employeeNumber && !isValidManNumber(form.employeeNumber) && form.employeeNumber.length === MAN_NUMBER_LENGTH ? "text-red-700" : "text-slate-500"}`}>
+                {form.employeeNumber.length === MAN_NUMBER_LENGTH && !isValidManNumber(form.employeeNumber)
+                  ? "That doesn't look like a MAN number. It starts with 2 letters and ends with 2 numbers, for example AB123."
+                  : `Exactly ${MAN_NUMBER_LENGTH} characters, for example AB123. ${form.employeeNumber.length}/${MAN_NUMBER_LENGTH}`}
+              </p>
+            </>
+          ) : (
+            <input id="employeeNumber" required className="input" value={form.employeeNumber} onChange={set("employeeNumber")} />
+          )}
         </div>
         {intern ? (
           <>
@@ -203,9 +227,22 @@ export default function SignupPage() {
           </div>
         )}
         <div>
-          <label className="label" htmlFor="email">{intern ? "TCM email" : "Email"}</label>
-          <input id="email" type="email" autoComplete="email" required className="input" value={form.email} onChange={set("email")} />
-          {intern && <p className="mt-1 text-xs text-slate-500">Only {INTERN_EMAIL_DOMAINS.map((d) => "@" + d).join(" or ")} addresses are accepted.</p>}
+          <label className="label" htmlFor="email">{intern ? "TCM work email" : "Email"}</label>
+          {intern && (
+            <div id="email-rule" className="mb-2 rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm text-blue-900">
+              <p className="font-medium">Only these work emails are allowed:</p>
+              <ul className="mt-1 list-disc pl-5">
+                {INTERN_EMAIL_DOMAINS.map((d) => <li key={d}>name.surname<strong>@{d}</strong></li>)}
+              </ul>
+              <p className="mt-1 text-xs">Gmail, Outlook.com, Yahoo and other personal emails will not work.</p>
+            </div>
+          )}
+          <input id="email" type="email" autoComplete="email" required aria-describedby={intern ? "email-rule" : undefined} placeholder={intern ? "name.surname@tcmacademy.co.za" : undefined} className="input" value={form.email} onChange={set("email")} />
+          {intern && wrongEmailDomain(form.email) && (
+            <p className="mt-1 text-xs font-medium text-red-700" role="alert">
+              @{wrongEmailDomain(form.email)} is not a TCM work email. Use @{INTERN_EMAIL_DOMAINS.join(" or @")}.
+            </p>
+          )}
         </div>
         <div>
           <label className="label" htmlFor="password">Password</label>

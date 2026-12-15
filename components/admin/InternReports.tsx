@@ -1,7 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { downloadBytes } from "@/lib/exports";
+import { buildRegisterPdf, downloadBytes, type InternExportSection } from "@/lib/exports";
+import { isWeekend } from "@/lib/intern";
+import { loadInternRegister } from "@/lib/intern-data";
 import { formatDate, todayLocal } from "@/lib/format";
 import {
   ABSENCE_FLAG,
@@ -44,6 +46,7 @@ export function InternReports() {
   const [signed, setSigned] = useState<Map<string, Set<string>>>(new Map());
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [pdfProgress, setPdfProgress] = useState("");
   const today = todayLocal();
 
   const period: Period = useMemo(
@@ -109,17 +112,48 @@ export function InternReports() {
   const flagged = rows.filter((r) => r.flagged).length;
   const shownDays = view === "week" ? period.days : [];
 
-  async function exportExcel() {
+  // shared by the Excel and PDF downloads
+  function exportInfo() {
     const where = region === "all" ? "all regions" : region;
     const label = view === "today" ? formatDate(day) : view === "week" ? `week of ${formatDate(period.from)}` : new Intl.DateTimeFormat("en-ZA", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${period.from}T00:00:00Z`));
-    const bytes = await buildInternReportXlsx({
+    return {
       title: `Intern attendance, ${label}, ${where}${text.trim() ? ` (filter: ${text.trim()})` : ""}`,
-      days: period.days,
-      rows,
-      monthly: view === "month",
-    });
-    const name = `interns-${view === "today" ? "day" : view}-${view === "month" ? period.from.slice(0, 7) : period.from}-${slug(region === "all" ? "all-regions" : region)}.xlsx`;
-    downloadBytes(bytes, name, XLSX_TYPE);
+      name: `interns-${view === "today" ? "day" : view}-${view === "month" ? period.from.slice(0, 7) : period.from}-${slug(region === "all" ? "all-regions" : region)}`,
+    };
+  }
+
+  async function exportExcel() {
+    const { title, name } = exportInfo();
+    const bytes = await buildInternReportXlsx({ title, days: period.days, rows, monthly: view === "month", today });
+    downloadBytes(bytes, `${name}.xlsx`, XLSX_TYPE);
+  }
+
+  // Same register as System Support and Technical Support: one section per
+  // region per day with name, surname, email, Present/Absent and signature.
+  // Week and month give one register for every weekday up to today.
+  async function exportPdf() {
+    const { name } = exportInfo();
+    const days = view === "today" ? [day] : period.days.filter((d) => !isWeekend(d) && d <= today);
+    const regionId = region === "all" ? undefined : regions.find((r) => r.name === region)?.id;
+    const shown = new Set(rows.map((r) => r.intern.id));
+    setError("");
+    try {
+      const sections: InternExportSection[] = [];
+      for (const [k, d] of days.entries()) {
+        setPdfProgress(days.length > 1 ? `Building PDF: day ${k + 1} of ${days.length}...` : "Building PDF...");
+        for (const s of await loadInternRegister(supabase, d, true, regionId)) {
+          const kept = s.rows.filter((r) => !r.internId || shown.has(r.internId));
+          if (kept.length) sections.push({ ...s, rows: kept });
+        }
+      }
+      if (!sections.length) return setError("There is nothing to put in the PDF for this period.");
+      const bytes = await buildRegisterPdf([], sections);
+      downloadBytes(bytes, `${name}.pdf`, "application/pdf");
+    } catch (e) {
+      setError(`The PDF could not be made: ${(e as Error).message}`);
+    } finally {
+      setPdfProgress("");
+    }
   }
 
   return (
@@ -147,7 +181,10 @@ export function InternReports() {
           <label className="label" htmlFor="rep-text">Location, department or mentor</label>
           <input id="rep-text" className="input" placeholder="e.g. East London, Field Support, Jane Doe" value={text} onChange={(e) => setText(e.target.value)} />
         </div>
-        <button className="btn-secondary" disabled={!rows.length} onClick={exportExcel}>Excel</button>
+        <div className="flex gap-2">
+          <button className="btn-secondary" disabled={!rows.length || !!pdfProgress} onClick={exportPdf}>PDF</button>
+          <button className="btn-secondary" disabled={!rows.length} onClick={exportExcel}>Excel</button>
+        </div>
       </div>
 
       {error && <p className="alert-error">{error}</p>}
@@ -157,7 +194,7 @@ export function InternReports() {
         {view === "today" ? (
           <>
             <span className="pill bg-emerald-100 text-emerald-800">{presentCount} present</span>
-            <span className="pill bg-red-100 text-red-800">{rows.filter((r) => r.absent > 0).length} {day === today ? "not signed yet" : "absent"}</span>
+            <span className="pill bg-red-100 text-red-800">{rows.filter((r) => r.marks[0] === "absent").length} {day === today ? "not signed yet" : "absent"}</span>
           </>
         ) : (
           <span className="text-slate-600">{formatDate(period.from)} to {formatDate(period.to)}</span>
@@ -166,6 +203,7 @@ export function InternReports() {
           <span className="pill bg-red-100 text-red-800">{flagged} with {ABSENCE_FLAG}+ absences (listed first)</span>
         )}
         {loading && <span className="text-slate-500">Loading...</span>}
+        {pdfProgress && <span className="text-slate-600" role="status">{pdfProgress}</span>}
       </div>
 
       <div className="card overflow-x-auto p-0">

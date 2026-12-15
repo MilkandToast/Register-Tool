@@ -55,6 +55,7 @@ export function RosterTable({
     return <p className="p-4 text-sm text-slate-600">No active students are assigned to this class yet.</p>;
   }
 
+  const deletingRow = deleting ? rows.find((r) => r.studentId === deleting) : undefined;
   return (
     <div className="overflow-x-auto">
       <table className="table">
@@ -114,20 +115,6 @@ export function RosterTable({
                   </td>
                 </tr>
               )}
-              {deleting === r.studentId && (
-                <tr>
-                  <td colSpan={7}>
-                    <ConfirmDelete
-                      key={`open-${r.studentId}`}
-                      buttonLabel=""
-                      startOpen
-                      onCancel={() => setDeleting(null)}
-                      warning={<p>Remove {r.firstName} {r.surname}&apos;s record from this register? Use this for a record captured by mistake. To change attendance instead, use Correct.</p>}
-                      onConfirm={(reason) => deleteEntry(r, reason)}
-                    />
-                  </td>
-                </tr>
-              )}
               {correcting === r.studentId && (
                 <tr>
                   <td colSpan={7}>
@@ -149,6 +136,17 @@ export function RosterTable({
           ))}
         </tbody>
       </table>
+      {deletingRow && (
+        <ConfirmDelete
+          key={deletingRow.studentId}
+          buttonLabel=""
+          startOpen
+          title="Remove this record?"
+          onCancel={() => setDeleting(null)}
+          warning={<p>Remove {deletingRow.firstName} {deletingRow.surname}&apos;s record from this register? Use this for a record captured by mistake. To change attendance instead, use Correct.</p>}
+          onConfirm={(reason) => deleteEntry(deletingRow, reason)}
+        />
+      )}
     </div>
   );
 }

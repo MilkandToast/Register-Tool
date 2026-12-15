@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { AuthCard } from "@/components/AppShell";
+import { AuthCard } from "@/components/AuthCard";
 import { createClient } from "@/lib/supabase/client";
 
 export default function ForgotPasswordPage() {

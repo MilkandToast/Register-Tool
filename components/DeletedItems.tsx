@@ -4,6 +4,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { formatDate, formatDateTime } from "@/lib/format";
 import { createClient } from "@/lib/supabase/client";
 import type { ClassRow } from "@/lib/types";
+import { toast } from "sonner";
+import { LoadingBlock } from "@/components/Loading";
 
 interface DeletedItem {
   kind: "register" | "record";
@@ -26,7 +28,6 @@ export function DeletedItems({ classes, onRestored }: { classes: ClassRow[]; onR
   const supabase = useMemo(() => createClient(), []);
   const [items, setItems] = useState<DeletedItem[] | null>(null);
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
 
   const load = useCallback(async () => {
     const { data, error } = await supabase.rpc("admin_list_deleted");
@@ -40,12 +41,11 @@ export function DeletedItems({ classes, onRestored }: { classes: ClassRow[]; onR
 
   async function restore(item: DeletedItem) {
     setError("");
-    setNotice("");
     const { error } = item.kind === "register"
       ? await supabase.rpc("admin_restore_session", { p_session_id: item.id })
       : await supabase.rpc("admin_restore_entry", { p_entry_id: item.id });
     if (error) return setError(error.message);
-    setNotice(item.kind === "register" ? "Register restored." : `Record for ${item.student_name} restored.`);
+    toast.success(item.kind === "register" ? "Register restored." : `Record for ${item.student_name} restored.`);
     await load();
     onRestored();
   }
@@ -61,9 +61,8 @@ export function DeletedItems({ classes, onRestored }: { classes: ClassRow[]; onR
         </p>
       </div>
       {error && <p className="alert-error">{error}</p>}
-      {notice && <p className="alert-success">{notice}</p>}
       {!items ? (
-        <p className="text-sm text-slate-600">Loading...</p>
+        <LoadingBlock rows={2} />
       ) : items.length === 0 ? (
         <p className="text-sm text-slate-600">Nothing has been deleted.</p>
       ) : (

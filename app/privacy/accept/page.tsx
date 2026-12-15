@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { AcceptPrivacy } from "@/components/AcceptPrivacy";
-import { AuthCard } from "@/components/AppShell";
+import { AuthCard } from "@/components/AuthCard";
 import { PrivacyPolicy } from "@/components/PrivacyPolicy";
 import { PRIVACY_VERSION } from "@/lib/privacy";
 import { getViewer } from "@/lib/session";

@@ -1,4 +1,5 @@
 import { AppShell } from "@/components/AppShell";
+import { Toaster } from "@/components/ui/sonner";
 import { HistoryBrowser } from "@/components/HistoryBrowser";
 import { requireStaff } from "@/lib/session";
 import { createClient } from "@/lib/supabase/server";
@@ -20,7 +21,8 @@ export default async function HistoryPage() {
   const own = new Set((access ?? []).map((a) => a.class_id as string));
   const manageable = (classes ?? []).filter((c) => isSuper || own.has(c.id)).map((c) => c.id as string);
   return (
-    <AppShell viewer={viewer} wide>
+    <AppShell viewer={viewer} current="/staff/history" wide>
+      <Toaster />
       <HistoryBrowser classes={(classes ?? []) as ClassRow[]} manageable={manageable} isSuper={isSuper} regions={(regions ?? []) as Region[]} />
     </AppShell>
   );

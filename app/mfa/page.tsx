@@ -2,8 +2,9 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { AuthCard } from "@/components/AppShell";
+import { AuthCard } from "@/components/AuthCard";
 import { createClient } from "@/lib/supabase/client";
+import { LoadingBlock } from "@/components/Loading";
 
 // Staff accounts must use an authenticator app (two-step sign-in).
 export default function MfaPage() {
@@ -75,7 +76,7 @@ export default function MfaPage() {
       subtitle={qr ? "Staff accounts need an authenticator app. Set it up once." : "Enter the 6-digit code from your authenticator app."}
     >
       {loading ? (
-        <p className="text-sm text-slate-600">Loading...</p>
+        <LoadingBlock rows={3} />
       ) : (
         <form onSubmit={onVerify} className="space-y-4">
           {error && <p className="alert-error">{error}</p>}

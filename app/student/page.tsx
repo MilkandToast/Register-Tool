@@ -94,7 +94,7 @@ export default async function StudentPage() {
   }
 
   return (
-    <AppShell viewer={viewer}>
+    <AppShell viewer={viewer} current="/student">
       {cls && <SessionWatcher classId={cls.id} />}
       <div className="mb-4">
         <h1 className="text-2xl font-semibold tracking-tight">Hello{profile?.first_name ? `, ${profile.first_name}` : ""}</h1>

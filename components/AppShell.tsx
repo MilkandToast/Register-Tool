@@ -1,83 +1,84 @@
 import Link from "next/link";
 import type { Viewer } from "@/lib/session";
+import { SideNav, TabBar, type NavItem } from "./AppNav";
+import { NavIcon } from "./NavIcons";
 import { IdleLogout } from "./IdleLogout";
-
-interface NavItem {
-  href: string;
-  label: string;
-}
 
 export function navFor(viewer: Viewer): NavItem[] {
   const items: NavItem[] = [];
   const r = viewer.roles;
-  if (viewer.profile?.participant_type === "intern") items.push({ href: "/intern", label: "Attendance" });
-  else if (r.includes("student")) items.push({ href: "/student", label: "Register" });
+  if (viewer.profile?.participant_type === "intern") items.push({ href: "/intern", label: "Attendance", short: "Today", icon: "attendance" });
+  else if (r.includes("student")) items.push({ href: "/student", label: "Register", short: "Register", icon: "register" });
   if (r.includes("facilitator") || r.includes("super_admin") || r.includes("manager")) {
-    items.push({ href: "/staff", label: "Live register" });
-    items.push({ href: "/staff/history", label: "History" });
+    items.push({ href: "/staff", label: "Live register", short: "Live", icon: "live" });
+    items.push({ href: "/staff/history", label: "History", short: "History", icon: "history" });
   }
   if (r.includes("super_admin") || r.includes("manager")) {
-    items.push({ href: "/admin", label: "Admin" });
+    items.push({ href: "/admin", label: "Admin", short: "Admin", icon: "admin" });
   }
+  items.push({ href: "/profile", label: "Profile", short: "Profile", icon: "profile" });
   return items;
 }
 
+function displayName(viewer: Viewer) {
+  return viewer.profile ? `${viewer.profile.first_name} ${viewer.profile.surname}`.trim() || viewer.email : viewer.email;
+}
+
+function Brand() {
+  return (
+    <Link href="/" className="font-semibold tracking-tight text-white">
+      TCM <span className="font-normal text-brand-100">Attendance</span>
+    </Link>
+  );
+}
+
+function LogoutButton({ className, label = true }: { className: string; label?: boolean }) {
+  return (
+    <form action="/auth/signout" method="post">
+      <button className={className} aria-label="Log out">
+        <NavIcon name="logout" className="size-4" />
+        {label && "Log out"}
+      </button>
+    </form>
+  );
+}
+
+// Page frame: a sidebar on computers, a slim top bar plus a bottom tab bar on phones.
 export function AppShell({
   viewer,
+  current,
   children,
   wide = false,
 }: {
   viewer: Viewer;
+  current?: string; // href of the menu item to highlight
   children: React.ReactNode;
   wide?: boolean;
 }) {
-  const name = viewer.profile
-    ? `${viewer.profile.first_name} ${viewer.profile.surname}`.trim() || viewer.email
-    : viewer.email;
+  const items = navFor(viewer);
+  const name = displayName(viewer);
   return (
-    <div className="flex min-h-full flex-col">
+    <div className="flex min-h-full flex-col md:flex-row">
       <IdleLogout />
-      <header className="bg-brand-900 text-white">
-        <div className={`mx-auto flex items-center justify-between gap-4 px-4 py-3 ${wide ? "max-w-6xl" : "max-w-3xl"}`}>
-          <Link href="/" className="font-semibold tracking-tight">
-            TCM <span className="font-normal text-brand-100">Attendance</span>
-          </Link>
-          <div className="flex items-center gap-3 text-sm">
-            <span className="hidden text-brand-100 sm:inline">{name}</span>
-            <form action="/auth/signout" method="post">
-              <button className="rounded-md border border-white/30 px-3 py-1.5 hover:bg-white/10">Log out</button>
-            </form>
-          </div>
+      <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col gap-6 bg-brand-900 px-3 py-4 md:flex">
+        <div className="px-3 pt-1">
+          <Brand />
         </div>
-        {navFor(viewer).length > 0 && (
-          <nav className={`mx-auto flex gap-1 overflow-x-auto px-4 pb-2 text-sm ${wide ? "max-w-6xl" : "max-w-3xl"}`}>
-            {navFor(viewer).map((item) => (
-              <Link key={item.href} href={item.href} className="whitespace-nowrap rounded-md px-3 py-1.5 text-brand-100 hover:bg-white/10 hover:text-white">
-                {item.label}
-              </Link>
-            ))}
-            <Link href="/profile" className="whitespace-nowrap rounded-md px-3 py-1.5 text-brand-100 hover:bg-white/10 hover:text-white">
-              Profile
-            </Link>
-          </nav>
-        )}
+        <SideNav items={items} current={current} />
+        <div className="mt-auto border-t border-white/15 px-2 pt-3 text-sm">
+          <p className="truncate font-medium text-white" title={name}>{name}</p>
+          <LogoutButton className="mt-2 flex min-h-10 w-full items-center gap-2 rounded-lg px-1 text-brand-100 outline-none hover:text-white focus-visible:ring-2 focus-visible:ring-white/60" />
+        </div>
+      </aside>
+      <header className="sticky top-0 z-30 flex items-center justify-between gap-3 bg-brand-900 px-4 py-2 pt-[max(0.5rem,env(safe-area-inset-top))] text-white md:hidden">
+        <Brand />
+        <div className="flex min-w-0 items-center gap-1 text-sm">
+          <span className="truncate text-brand-100">{viewer.profile?.first_name || ""}</span>
+          <LogoutButton label={false} className="flex size-11 items-center justify-center rounded-lg text-brand-100 outline-none hover:bg-white/10 hover:text-white focus-visible:ring-2 focus-visible:ring-white/60" />
+        </div>
       </header>
-      <main className={`mx-auto w-full flex-1 px-4 py-6 ${wide ? "max-w-6xl" : "max-w-3xl"}`}>{children}</main>
+      <main className={`mx-auto w-full flex-1 px-4 pt-6 pb-24 md:px-8 md:pb-10 ${wide ? "max-w-6xl" : "max-w-3xl"}`}>{children}</main>
+      <TabBar items={items} current={current} />
     </div>
-  );
-}
-
-export function AuthCard({ title, subtitle, children }: { title: string; subtitle?: string; children: React.ReactNode }) {
-  return (
-    <main className="flex flex-1 items-center justify-center px-4 py-10">
-      <div className="w-full max-w-md">
-        <div className="mb-6 text-center">
-          <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-xl bg-brand-600 text-lg font-bold text-white">TCM</div>
-          <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
-          {subtitle && <p className="mt-1 text-sm text-slate-600">{subtitle}</p>}
-        </div>
-        <div className="card">{children}</div>
-      </div>
-    </main>
   );
 }

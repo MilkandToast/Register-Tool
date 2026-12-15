@@ -3,6 +3,8 @@
 import { useEffect, useState } from "react";
 import { formatDateTime } from "@/lib/format";
 import { createClient } from "@/lib/supabase/client";
+import { toast } from "sonner";
+import { LoadingBlock } from "@/components/Loading";
 
 interface Settings {
   office_latitude: number | null;
@@ -75,10 +77,11 @@ export function SettingsAdmin({ isSuper }: { isSuper: boolean }) {
     if (error) return setMsg({ kind: "error", text: error.message });
     setS(data as Settings);
     setReason("");
-    setMsg({ kind: "ok", text: "Settings saved." });
+    setMsg(null);
+    toast.success("Settings saved.");
   }
 
-  if (!s) return msg ? <p className="alert-error">{msg.text}</p> : <p className="text-sm text-slate-600">Loading...</p>;
+  if (!s) return msg ? <p className="alert-error">{msg.text}</p> : <LoadingBlock rows={4} />;
   const ro = !isSuper;
   const num = (key: "radius_m" | "max_accuracy_m" | "default_grace_minutes") => (e: React.ChangeEvent<HTMLInputElement>) =>
     setS({ ...s, [key]: Number(e.target.value) });

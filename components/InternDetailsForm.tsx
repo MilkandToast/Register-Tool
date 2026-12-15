@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { isValidMentorName } from "@/lib/intern";
 import { createClient } from "@/lib/supabase/client";
 import type { Profile, Region } from "@/lib/types";
+import { toast } from "sonner";
 
 // An intern keeps their own region, location, department and manager or
 // mentor's name up to date. Days already signed keep the old details.
@@ -40,7 +41,9 @@ export function InternDetailsForm({ profile }: { profile: Profile }) {
       p_mentor_name: f.mentor,
     });
     setBusy(false);
-    setMsg(error ? { kind: "error", text: error.message } : { kind: "ok", text: "Work details saved." });
+    if (error) return setMsg({ kind: "error", text: error.message });
+    setMsg(null);
+    toast.success("Work details saved.");
   }
 
   return (

@@ -52,19 +52,30 @@ export function IdleLogout() {
   }, []);
 
   if (secondsLeft === null) return null;
+  // Plain markup rather than a dialog library: this runs on every page,
+  // including the sign screens, so it must stay tiny.
   return (
-    <div role="alert" className="fixed inset-x-0 bottom-4 z-50 mx-auto w-fit max-w-[90vw] rounded-lg bg-slate-900 px-4 py-3 text-sm text-white shadow-lg">
-      No activity for a while. You&apos;ll be logged out in {secondsLeft} s.{" "}
-      <button
-        type="button"
-        className="ml-2 rounded bg-white px-2 py-1 font-medium text-slate-900"
-        onClick={() => {
-          markActive();
-          setSecondsLeft(null);
-        }}
-      >
-        Stay logged in
-      </button>
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/40 p-4 sm:items-center">
+      <div role="alertdialog" aria-modal="true" aria-labelledby="idle-title" aria-describedby="idle-text" className="w-full max-w-sm rounded-xl bg-white p-5 shadow-xl">
+        <p id="idle-title" className="text-lg font-semibold">Still there?</p>
+        <p id="idle-text" className="mt-1 text-sm text-slate-600">
+          No activity for a while. You&apos;ll be logged out in <span className="font-semibold tabular-nums text-slate-900">{secondsLeft} s</span>.
+        </p>
+        <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-slate-200">
+          <div className="h-full rounded-full bg-brand-600 transition-[width] duration-1000 ease-linear" style={{ width: `${(secondsLeft / 60) * 100}%` }} />
+        </div>
+        <button
+          type="button"
+          autoFocus
+          className="btn-primary mt-4 w-full"
+          onClick={() => {
+            markActive();
+            setSecondsLeft(null);
+          }}
+        >
+          Stay logged in
+        </button>
+      </div>
     </div>
   );
 }

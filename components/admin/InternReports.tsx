@@ -20,6 +20,7 @@ import {
 } from "@/lib/intern-report";
 import { createClient } from "@/lib/supabase/client";
 import type { Profile, Region } from "@/lib/types";
+import { toast } from "sonner";
 
 type View = "today" | "week" | "month";
 const XLSX_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
@@ -60,7 +61,6 @@ export function InternReports({ isSuper = false }: { isSuper?: boolean }) {
   const [editing, setEditing] = useState<Editing | null>(null);
   const [reason, setReason] = useState("");
   const [saving, setSaving] = useState(false);
-  const [notice, setNotice] = useState("");
   const today = todayLocal();
 
   const period: Period = useMemo(
@@ -133,7 +133,6 @@ export function InternReports({ isSuper = false }: { isSuper?: boolean }) {
     setEditing({ intern, day: d, undo });
     setReason("");
     setError("");
-    setNotice("");
   }
 
   // super admin: mark a missed day present (or undo one they marked)
@@ -149,7 +148,7 @@ export function InternReports({ isSuper = false }: { isSuper?: boolean }) {
     setSaving(false);
     if (error) return setError(error.message);
     const who = `${editing.intern.firstName} ${editing.intern.surname}`;
-    setNotice(editing.undo ? `${who} is no longer marked present on ${formatDate(editing.day)}.` : `${who} is marked present on ${formatDate(editing.day)}.`);
+    toast.success(editing.undo ? `${who} is no longer marked present on ${formatDate(editing.day)}.` : `${who} is marked present on ${formatDate(editing.day)}.`);
     setEditing(null);
     await loadDays();
   }
@@ -265,7 +264,6 @@ export function InternReports({ isSuper = false }: { isSuper?: boolean }) {
         </div>
       )}
       {error && <p className="alert-error">{error}</p>}
-      {notice && <p className="alert-success">{notice}</p>}
 
       <div className="flex flex-wrap gap-2 text-sm">
         <span className="pill bg-slate-100 text-slate-700">{rows.length} interns</span>

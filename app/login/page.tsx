@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
-import { AuthCard } from "@/components/AppShell";
+import { AuthCard } from "@/components/AuthCard";
 import { createClient } from "@/lib/supabase/client";
 import { markActive } from "@/lib/idle";
 

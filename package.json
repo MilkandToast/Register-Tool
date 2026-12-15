@@ -14,14 +14,20 @@
     "cf:deploy": "opennextjs-cloudflare build && opennextjs-cloudflare deploy"
   },
   "dependencies": {
+    "@base-ui/react": "^1.9.0",
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.120.0",
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
     "exceljs": "^4.4.0",
+    "lucide-react": "^1.92.0",
     "next": "16.5.1",
     "pdf-lib": "^1.17.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "signature_pad": "^5.1.9"
+    "signature_pad": "^5.1.9",
+    "sonner": "^2.0.8",
+    "tailwind-merge": "^3.7.3"
   },
   "devDependencies": {
     "@opennextjs/cloudflare": "^1.21.0",
@@ -32,6 +38,7 @@
     "eslint": "^10",
     "eslint-config-next": "16.5.1",
     "tailwindcss": "4.3.3",
+    "tw-animate-css": "^1.5.0",
     "typescript": "^5",
     "vitest": "^5.1.2",
     "wrangler": "^4.173.1"

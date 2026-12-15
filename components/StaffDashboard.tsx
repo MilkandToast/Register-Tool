@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useCallback, useEffect, useState } from "react";
 import { ClassCode } from "@/components/ClassCode";
 import { RosterTable } from "@/components/RosterTable";
@@ -7,6 +8,9 @@ import { formatDate, formatTime, todayLocal } from "@/lib/format";
 import { loadRoster, type RosterRow } from "@/lib/staff-data";
 import { createClient } from "@/lib/supabase/client";
 import type { ClassRow, Session } from "@/lib/types";
+import { LoadingBlock } from "@/components/Loading";
+
+const CloseRegisterDialog = dynamic(() => import("./CloseRegisterDialog"), { ssr: false });
 
 function nowHHMM(): string {
   return new Intl.DateTimeFormat("en-GB", {
@@ -136,7 +140,7 @@ export function StaffDashboard({ classes, manageable }: { classes: ClassRow[]; m
       {error && <p className="alert-error">{error}</p>}
 
       {loading ? (
-        <p className="text-sm text-slate-600">Loading...</p>
+        <LoadingBlock rows={4} />
       ) : session ? (
         <>
           <div className="card flex flex-wrap items-center justify-between gap-4">
@@ -153,15 +157,18 @@ export function StaffDashboard({ classes, manageable }: { classes: ClassRow[]; m
                 <p className="text-3xl font-semibold tabular-nums">{signed}<span className="text-lg text-slate-400">/{rows.length}</span></p>
                 <p className="text-xs text-slate-500">signed{late ? ` · ${late} late` : ""}</p>
               </div>
-              {canManage &&
-                (confirmClose ? (
-                  <div className="flex gap-2">
-                    <button className="btn-danger" onClick={closeRegister} disabled={busy}>Yes, close</button>
-                    <button className="btn-secondary" onClick={() => setConfirmClose(false)}>Cancel</button>
-                  </div>
-                ) : (
-                  <button className="btn-secondary" onClick={() => setConfirmClose(true)}>Close register</button>
-                ))}
+              {canManage && (
+                <button className="btn-secondary" onClick={() => setConfirmClose(true)}>Close register</button>
+              )}
+              {confirmClose && (
+                <CloseRegisterDialog
+                  className={cls?.name ?? ""}
+                  notSigned={rows.length - signed}
+                  busy={busy}
+                  onConfirm={closeRegister}
+                  onCancel={() => setConfirmClose(false)}
+                />
+              )}
             </div>
           </div>
           {session.session_date === todayLocal() && <ClassCode sessionId={session.id} className={cls?.name ?? ""} />}
@@ -170,9 +177,6 @@ export function StaffDashboard({ classes, manageable }: { classes: ClassRow[]; m
               This register was opened on {formatDate(session.session_date)} and was never closed. Students can no longer sign it.
               {canManage ? " Close it now to mark absences, then open today's register." : " The facilitator or super admin needs to close it."}
             </p>
-          )}
-          {confirmClose && (
-            <p className="alert-info">Closing stops all signing. Students who have not signed will be marked absent.</p>
           )}
           <div className="card p-0">
             <RosterTable rows={rows} sessionId={session.id} canCorrect={canManage} onChanged={refresh} />

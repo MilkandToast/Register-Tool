@@ -2,13 +2,14 @@
 
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { DeleteStudent } from "@/components/admin/DeleteStudent";
+import { ProgrammesPanel } from "@/components/admin/ProgrammesPanel";
 import { ResetPassword } from "@/components/admin/ResetPassword";
 import { RosterImport } from "@/components/admin/RosterImport";
 import { StudentBulkBar } from "@/components/admin/StudentBulkBar";
 import { formatDate, formatDateTime, todayLocal } from "@/lib/format";
 import { isValidMentorName, recentDays } from "@/lib/intern";
 import { createClient } from "@/lib/supabase/client";
-import type { AccountStatus, Profile, Region } from "@/lib/types";
+import type { AccountStatus, Profile, Programme, Region } from "@/lib/types";
 
 type Intern = Profile;
 
@@ -28,6 +29,10 @@ export function InternsAdmin({ isSuper }: { isSuper: boolean }) {
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState<"all" | AccountStatus>("all");
   const [region, setRegion] = useState("all");
+  const [programmes, setProgrammes] = useState<Programme[]>([]);
+  const [programme, setProgramme] = useState("all");
+  const [showProgrammes, setShowProgrammes] = useState(false);
+  const [bulkProgramme, setBulkProgramme] = useState("");
   const [expanded, setExpanded] = useState<{ id: string; panel: "edit" | "history" } | null>(null);
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
   const [error, setError] = useState("");
@@ -38,11 +43,13 @@ export function InternsAdmin({ isSuper }: { isSuper: boolean }) {
   const [roster, setRoster] = useState<{ emails: Set<string>; count: number }>({ emails: new Set(), count: 0 });
 
   const load = useCallback(async () => {
-    const [p, r, ro] = await Promise.all([
+    const [p, r, ro, pg] = await Promise.all([
       supabase.from("profiles").select("*").eq("participant_type", "intern").order("surname"),
       supabase.from("regions").select("*").order("sort_order"),
       supabase.from("intern_roster").select("email, other_email, status"),
+      supabase.from("programmes").select("*").order("created_at", { ascending: false }),
     ]);
+    setProgrammes((pg.data ?? []) as Programme[]);
     if (p.error || r.error) return setError((p.error ?? r.error)!.message);
     setInterns(p.data as Intern[]);
     setRegions(r.data as Region[]);
@@ -69,6 +76,7 @@ export function InternsAdmin({ isSuper }: { isSuper: boolean }) {
   const list = all
     .filter((p) => status === "all" || p.status === status)
     .filter((p) => region === "all" || p.region_id === region)
+    .filter((p) => programme === "all" || (programme === "none" ? !p.programme_id : p.programme_id === programme))
     .filter((p) =>
       !term ||
       `${p.first_name} ${p.surname} ${p.employee_number ?? ""} ${p.email} ${p.work_location ?? ""} ${p.department ?? ""} ${p.mentor_name ?? ""}`
@@ -77,6 +85,21 @@ export function InternsAdmin({ isSuper }: { isSuper: boolean }) {
     );
   const pendingCount = all.filter((p) => p.status === "pending").length;
   const regionCount = (id: string) => all.filter((p) => p.region_id === id).length;
+  const activeProgrammes = programmes.filter((p) => p.status === "active");
+  const programmeName = (id: string | null | undefined) => programmes.find((p) => p.id === id)?.name ?? "";
+  const noProgramme = all.filter((p) => !p.programme_id).length;
+
+  async function setProgrammeFor(ids: string[]) {
+    const target = bulkProgramme === "none" ? null : bulkProgramme;
+    setError("");
+    setNotice("");
+    const { data, error } = await supabase.rpc("set_intern_programme", { p_user_ids: ids, p_programme_id: target, p_reason: "Set programme (bulk)" });
+    if (error) return setError(error.message);
+    setNotice(target ? `${data ?? ids.length} interns put in ${programmeName(target)}.` : `${data ?? ids.length} interns taken out of their programme.`);
+    setSelected(new Set());
+    setBulkProgramme("");
+    await load();
+  }
   const selectedVisible = list.filter((p) => selected.has(p.id));
   const allVisibleSelected = list.length > 0 && selectedVisible.length === list.length;
   const name = (p: Intern) => `${p.first_name} ${p.surname}`.trim() || p.email;
@@ -113,6 +136,15 @@ export function InternsAdmin({ isSuper }: { isSuper: boolean }) {
             {regions.map((r) => <option key={r.id} value={r.id}>{r.name} ({regionCount(r.id)})</option>)}
           </select>
         </div>
+        <div>
+          <label className="label" htmlFor="ip">Programme</label>
+          <select id="ip" className="input" value={programme} onChange={(e) => setProgramme(e.target.value)}>
+            <option value="all">All programmes</option>
+            <option value="none">No programme ({noProgramme})</option>
+            {activeProgrammes.map((p) => <option key={p.id} value={p.id}>{p.name} ({all.filter((i) => i.programme_id === p.id).length})</option>)}
+          </select>
+        </div>
+        <button className="btn-secondary" onClick={() => setShowProgrammes((v) => !v)}>{showProgrammes ? "Close programmes" : "Programmes"}</button>
         {isSuper && (
           <button className="btn-secondary" onClick={() => setShowImport((v) => !v)} title={`${roster.count} interns on the roster`}>
             {showImport ? "Close import" : "Import roster"}
@@ -132,6 +164,20 @@ export function InternsAdmin({ isSuper }: { isSuper: boolean }) {
         />
       )}
 
+      {showProgrammes && (
+        <ProgrammesPanel
+          programmes={programmes}
+          interns={all}
+          regionName={regionName}
+          isSuper={isSuper}
+          onChanged={async (text) => {
+            setError("");
+            setNotice(text);
+            await load();
+          }}
+        />
+      )}
+
       {pendingCount > 0 && status !== "pending" && (
         <button className="alert-info w-full text-left" onClick={() => setStatus("pending")}>
           {pendingCount} new {pendingCount === 1 ? "intern is" : "interns are"} waiting for approval. Show them.
@@ -143,6 +189,18 @@ export function InternsAdmin({ isSuper }: { isSuper: boolean }) {
         <div className="alert-error">
           <ul className="list-disc pl-5">{failures.map((f) => <li key={f}>{f}</li>)}</ul>
           <button className="mt-1 text-xs hover:underline" onClick={() => setFailures([])}>Dismiss</button>
+        </div>
+      )}
+      {isSuper && selectedVisible.length > 0 && (
+        <div className="card flex flex-wrap items-center gap-2 py-2 text-sm">
+          <span>Set programme for {selectedVisible.length} ticked {selectedVisible.length === 1 ? "intern" : "interns"}:</span>
+          <select className="input w-auto" aria-label="Programme for ticked interns" value={bulkProgramme} onChange={(e) => setBulkProgramme(e.target.value)}>
+            <option value="">Choose a programme</option>
+            {activeProgrammes.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+            <option value="none">No programme</option>
+          </select>
+          <button className="btn-secondary" disabled={!bulkProgramme} onClick={() => setProgrammeFor(selectedVisible.map((p) => p.id))}>Set programme</button>
+          {activeProgrammes.length === 0 && <span className="text-slate-500">Create a programme first (Programmes button).</span>}
         </div>
       )}
       {isSuper && selectedVisible.length > 0 && (
@@ -175,7 +233,7 @@ export function InternsAdmin({ isSuper }: { isSuper: boolean }) {
                   />
                 </th>
               )}
-              <th>Name</th><th>MAN no.</th><th>Region</th><th>Location</th><th>Department</th><th>Manager or mentor</th><th>Status</th><th></th>
+              <th>Name</th><th>MAN no.</th><th>Region</th><th>Programme</th><th>Location</th><th>Department</th><th>Manager or mentor</th><th>Status</th><th></th>
             </tr>
           </thead>
           <tbody>
@@ -193,6 +251,7 @@ export function InternsAdmin({ isSuper }: { isSuper: boolean }) {
                   </td>
                   <td className="tabular-nums">{p.employee_number}</td>
                   <td>{regionName(p.region_id)}</td>
+                  <td>{programmeName(p.programme_id) || <span className="text-slate-400">None</span>}</td>
                   <td>{p.work_location}</td>
                   <td>{p.department}</td>
                   <td>{p.mentor_name}</td>
@@ -219,7 +278,7 @@ export function InternsAdmin({ isSuper }: { isSuper: boolean }) {
                 </tr>
                 {expanded?.id === p.id && (
                   <tr>
-                    <td colSpan={9} className="bg-slate-50">
+                    <td colSpan={10} className="bg-slate-50">
                       {expanded.panel === "history" ? (
                         <InternHistory intern={p} />
                       ) : (
@@ -242,10 +301,10 @@ export function InternsAdmin({ isSuper }: { isSuper: boolean }) {
               </Fragment>
             ))}
             {interns && list.length === 0 && (
-              <tr><td colSpan={9} className="text-slate-600">{all.length === 0 ? "No interns have signed up yet." : "Nobody matches."}</td></tr>
+              <tr><td colSpan={10} className="text-slate-600">{all.length === 0 ? "No interns have signed up yet." : "Nobody matches."}</td></tr>
             )}
             {!interns && !error && (
-              <tr><td colSpan={9} className="text-slate-600">Loading...</td></tr>
+              <tr><td colSpan={10} className="text-slate-600">Loading...</td></tr>
             )}
           </tbody>
         </table>

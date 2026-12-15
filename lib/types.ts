@@ -19,6 +19,18 @@ export interface Profile {
   work_location: string | null;
   department: string | null;
   mentor_name: string | null;
+  programme_id?: string | null;
+}
+
+export interface Programme {
+  id: string;
+  name: string;
+  start_date: string | null;
+  end_date: string | null;
+  status: "active" | "deleted";
+  created_at: string;
+  deleted_at: string | null;
+  deleted_summary: { interns: number; days: number; signatures: number } | null;
 }
 
 export type ParticipantType = "student" | "intern";

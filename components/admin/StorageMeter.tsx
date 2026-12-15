@@ -45,7 +45,7 @@ export function StorageMeter() {
       });
   }, []);
 
-  if (error) return <p className="alert-error max-w-2xl">Storage use could not be loaded: {error}</p>;
+  if (error) return <p className="alert-error">Storage use could not be loaded: {error}</p>;
   if (!usage) return <LoadingBlock rows={1} label="Loading storage use..." />;
 
   const files = Number(usage.signature_files);
@@ -53,7 +53,7 @@ export function StorageMeter() {
   const dbBytes = Number(usage.database_bytes);
   const warn = usageLevel(sigBytes, FREE_PLAN.fileBytes).warn || usageLevel(dbBytes, FREE_PLAN.databaseBytes).warn;
   return (
-    <section className="card max-w-2xl space-y-4">
+    <section className="card space-y-4">
       <h2 className="text-base font-semibold">Storage on the free plan</h2>
       <Meter
         label="Signature images"

@@ -115,17 +115,20 @@ export function RosterImport({ regions, onDone }: { regions: Region[]; onDone: (
   const acc = (a: InternAccount) => `${a.first_name} ${a.surname} · ${a.employee_number ?? "no MAN no."} · ${a.email}`;
 
   return (
-    <div className="card space-y-3 border-brand-100 bg-brand-50">
+    <div className="card space-y-4">
       <div>
-        <p className="font-semibold">Import the intern roster</p>
+        <h3 className="text-lg font-semibold">Import the intern roster</h3>
         <p className="text-sm text-slate-600">
           Choose the intake sheet (.xlsx). Only name, surname, MAN number, Outlook email and region are read; ID numbers,
           phone numbers and gender are ignored and never leave this computer. NQF4 and NQF5 (classroom learners) are skipped.
           Nothing is saved until you press Import.
         </p>
       </div>
-      <label className="btn-secondary w-fit cursor-pointer">
-        {busy === "reading" ? "Reading..." : fileName && plan ? "Choose another file" : "Choose sheet"}
+      <label className="flex min-h-24 cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed border-slate-300 bg-slate-50 p-4 text-center hover:border-brand-600 hover:bg-brand-50 has-focus-visible:ring-2 has-focus-visible:ring-brand-600">
+        <span className="font-semibold text-brand-700">
+          {busy === "reading" ? "Reading..." : fileName && plan ? "Choose another file" : "Choose the intake sheet"}
+        </span>
+        <span className="text-sm text-slate-500">Excel file (.xlsx)</span>
         <input type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" className="sr-only" onChange={choose} disabled={!!busy} />
       </label>
       {error && <p className="alert-error">{error}</p>}
@@ -136,10 +139,10 @@ export function RosterImport({ regions, onDone }: { regions: Region[]; onDone: (
             <strong>{fileName}</strong>: {parsed.rows.length} people read.
           </p>
           <div className="grid grid-cols-2 gap-2 text-center text-sm sm:grid-cols-4">
-            <div className="rounded-md bg-white p-2"><div className="text-xl font-semibold">{plan.added.length}</div>new on the roster</div>
-            <div className="rounded-md bg-white p-2"><div className="text-xl font-semibold">{plan.changed.length}</div>changed</div>
-            <div className="rounded-md bg-white p-2"><div className="text-xl font-semibold text-emerald-700">{plan.approve.length}</div>waiting, will be approved</div>
-            <div className="rounded-md bg-white p-2"><div className="text-xl font-semibold text-red-700">{plan.deactivate.length}</div>resigned, will be deactivated</div>
+            <div className="rounded-lg border border-slate-200 bg-white p-3"><div className="text-xl font-semibold">{plan.added.length}</div>new on the roster</div>
+            <div className="rounded-lg border border-slate-200 bg-white p-3"><div className="text-xl font-semibold">{plan.changed.length}</div>changed</div>
+            <div className="rounded-lg border border-slate-200 bg-white p-3"><div className="text-xl font-semibold text-emerald-700">{plan.approve.length}</div>waiting, will be approved</div>
+            <div className="rounded-lg border border-slate-200 bg-white p-3"><div className="text-xl font-semibold text-red-700">{plan.deactivate.length}</div>resigned, will be deactivated</div>
           </div>
           <List title="New on the roster" items={plan.added.map(row)} />
           <List title="Changed (name, MAN number, region or resigned)" items={plan.changed.map(row)} />

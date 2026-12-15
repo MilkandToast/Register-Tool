@@ -1,8 +1,17 @@
 "use client";
 
-import { Fragment, useCallback, useEffect, useState } from "react";
-import { formatDateTime } from "@/lib/format";
+import dynamic from "next/dynamic";
+import { useCallback, useEffect, useState } from "react";
+import { FilterChips } from "@/components/admin/table-kit";
+import { LoadingBlock } from "@/components/Loading";
+import { formatDateTime, todayLocal } from "@/lib/format";
+import { addDays } from "@/lib/intern";
 import { createClient } from "@/lib/supabase/client";
+
+const RowDialog = dynamic(() => import("@/components/RowDialog"), { ssr: false });
+
+type When = "all" | "today" | "week";
+const saDay = (iso: string) => new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Johannesburg" }).format(new Date(iso));
 
 interface AuditRow {
   id: number;
@@ -87,50 +96,112 @@ export function AuditLog() {
     void loadPage(null, {});
   }, [loadPage]);
 
+  const [when, setWhen] = useState<When>("all");
+  const [search, setSearch] = useState("");
+
   if (error) return <p className="alert-error">{error}</p>;
+
+  const today = todayLocal();
+  const weekStart = addDays(today, -6);
+  const who = (r: AuditRow) => (r.actor_id ? names[r.actor_id] ?? "Staff member" : "System");
+  const what = (r: AuditRow) => `${LABELS[r.action] ?? r.action}${r.target_id && names[r.target_id] ? ` · ${names[r.target_id]}` : ""}`;
+  const term = search.trim().toLowerCase();
+  const shown = rows.filter((r) => {
+    const d = saDay(r.created_at);
+    if (when === "today" && d !== today) return false;
+    if (when === "week" && d < weekStart) return false;
+    return !term || `${who(r)} ${what(r)} ${r.reason ?? ""}`.toLowerCase().includes(term);
+  });
+  const detail = rows.find((r) => r.id === open);
+
   return (
-    <div className="card overflow-x-auto p-0">
-      <table className="table">
-        <thead>
-          <tr><th>When</th><th>Who</th><th>What</th><th>Reason</th><th></th></tr>
-        </thead>
-        <tbody>
-          {rows.map((r) => (
-            <Fragment key={r.id}>
-              <tr>
-                <td className="whitespace-nowrap tabular-nums">{formatDateTime(r.created_at)}</td>
-                <td>{r.actor_id ? names[r.actor_id] ?? "Staff member" : "System"}</td>
-                <td>
-                  {LABELS[r.action] ?? r.action}
-                  {r.target_id && names[r.target_id] ? <span className="text-slate-500"> · {names[r.target_id]}</span> : null}
-                </td>
-                <td className="text-slate-600">{r.reason}</td>
-                <td><button className="text-xs text-brand-600 hover:underline" onClick={() => setOpen(open === r.id ? null : r.id)}>{open === r.id ? "Hide" : "Details"}</button></td>
-              </tr>
-              {open === r.id && (
-                <tr>
-                  <td colSpan={5}>
-                    <pre className="max-h-64 overflow-auto rounded bg-slate-50 p-2 text-xs">{JSON.stringify({ before: r.before, after: r.after }, null, 2)}</pre>
-                  </td>
-                </tr>
-              )}
-            </Fragment>
-          ))}
-          {rows.length === 0 && !loading && (
-            <tr><td colSpan={5} className="text-slate-600">No actions recorded yet.</td></tr>
-          )}
-        </tbody>
-      </table>
-      <div className="flex items-center justify-between gap-2 border-t border-slate-100 p-3 text-sm text-slate-600">
-        <span>{loading && rows.length === 0 ? "Loading..." : hasMore
-            ? `Showing the latest ${rows.length} actions`
-            : `All ${rows.length} ${rows.length === 1 ? "action" : "actions"} shown`}</span>
-        {hasMore && (
-          <button className="btn-secondary" disabled={loading} onClick={() => loadPage(rows[rows.length - 1]?.id ?? null, names)}>
-            {loading ? "Loading..." : "Load more"}
-          </button>
-        )}
+    <div className="space-y-3">
+      <h2 className="text-xl font-semibold">Audit log</h2>
+      <div className="card space-y-3">
+        <input
+          className="input"
+          type="search"
+          aria-label="Search the audit log"
+          placeholder="Search actions, people or reasons"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+        />
+        <FilterChips<When>
+          label="When"
+          value={when}
+          onChange={setWhen}
+          options={[
+            { key: "all", label: "All loaded" },
+            { key: "today", label: "Today" },
+            { key: "week", label: "Last 7 days" },
+          ]}
+        />
       </div>
+
+      <div className="card p-0">
+        {loading && rows.length === 0 ? (
+          <div className="p-4"><LoadingBlock rows={5} /></div>
+        ) : shown.length === 0 ? (
+          <p className="p-4 text-sm text-slate-600">{rows.length === 0 ? "No actions recorded yet." : "Nothing matches in the loaded actions."}</p>
+        ) : (
+          <>
+            {/* phones: one card per action */}
+            <ul className="divide-y divide-slate-100 md:hidden">
+              {shown.map((r) => (
+                <li key={r.id}>
+                  <button type="button" className="w-full px-4 py-3 text-left hover:bg-slate-50" onClick={() => setOpen(r.id)}>
+                    <p className="font-medium">{what(r)}</p>
+                    <p className="text-sm text-slate-500">{who(r)} · {formatDateTime(r.created_at)}</p>
+                    {r.reason && <p className="mt-0.5 text-sm text-slate-600">{r.reason}</p>}
+                  </button>
+                </li>
+              ))}
+            </ul>
+
+            {/* computers: a table */}
+            <div className="hidden overflow-x-auto md:block">
+              <table className="table">
+                <thead className="sticky top-0 z-10 bg-white">
+                  <tr><th>When</th><th>Who</th><th>What</th><th>Reason</th><th><span className="sr-only">Details</span></th></tr>
+                </thead>
+                <tbody>
+                  {shown.map((r) => (
+                    <tr key={r.id}>
+                      <td className="whitespace-nowrap tabular-nums">{formatDateTime(r.created_at)}</td>
+                      <td>{who(r)}</td>
+                      <td>{what(r)}</td>
+                      <td className="text-slate-600">{r.reason}</td>
+                      <td className="text-right">
+                        <button className="text-sm font-medium text-brand-600 hover:underline" onClick={() => setOpen(r.id)}>Details</button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
+        <div className="flex items-center justify-between gap-2 border-t border-slate-100 p-3 text-sm text-slate-600">
+          <span>
+            {hasMore ? `Showing the latest ${rows.length} actions` : `All ${rows.length} ${rows.length === 1 ? "action" : "actions"} loaded`}
+            {shown.length !== rows.length ? ` (${shown.length} match)` : ""}
+          </span>
+          {hasMore && (
+            <button className="btn-secondary" disabled={loading} onClick={() => loadPage(rows[rows.length - 1]?.id ?? null, names)}>
+              {loading ? "Loading..." : "Load more"}
+            </button>
+          )}
+        </div>
+      </div>
+
+      {detail && (
+        <RowDialog title={what(detail)} description={`${who(detail)} · ${formatDateTime(detail.created_at)}`} onClose={() => setOpen(null)}>
+          <div className="space-y-3">
+            {detail.reason && <p className="text-sm"><span className="font-medium">Reason:</span> {detail.reason}</p>}
+            <pre className="max-h-80 overflow-auto rounded-lg bg-slate-50 p-3 text-xs">{JSON.stringify({ before: detail.before, after: detail.after }, null, 2)}</pre>
+          </div>
+        </RowDialog>
+      )}
     </div>
   );
 }

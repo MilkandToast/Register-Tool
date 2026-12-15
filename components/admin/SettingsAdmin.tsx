@@ -87,14 +87,14 @@ export function SettingsAdmin({ isSuper }: { isSuper: boolean }) {
     setS({ ...s, [key]: Number(e.target.value) });
 
   return (
-    <form onSubmit={save} className="card max-w-2xl space-y-5">
+    <form onSubmit={save} className="card space-y-6">
       {s.office_latitude == null && s.require_location && (
         <p className="alert-error">The office location is not set, so no student can sign yet. Stand in the classroom with a phone and use the button below.</p>
       )}
       <fieldset className="space-y-3" disabled={ro}>
-        <legend className="text-base font-semibold">Office geofence</legend>
-        <label className="flex items-start gap-2 text-sm">
-          <input type="checkbox" className="mt-0.5 h-4 w-4" checked={s.require_location} onChange={(e) => setS({ ...s, require_location: e.target.checked })} />
+        <legend className="mb-1 text-base font-semibold">Office geofence</legend>
+        <label className="flex items-start gap-3 text-sm">
+          <input type="checkbox" className="mt-0.5 size-5 shrink-0 accent-brand-600" checked={s.require_location} onChange={(e) => setS({ ...s, require_location: e.target.checked })} />
           <span>
             Students must be inside the geofence to sign
             <span className="block text-xs text-slate-500">
@@ -127,17 +127,17 @@ export function SettingsAdmin({ isSuper }: { isSuper: boolean }) {
       </fieldset>
 
       <fieldset className="space-y-3" disabled={ro}>
-        <legend className="text-base font-semibold">Rules</legend>
+        <legend className="mb-1 text-base font-semibold">Rules</legend>
         <div className="max-w-xs">
           <label className="label" htmlFor="grace">Default minutes before a student is late</label>
           <input id="grace" type="number" min={0} max={240} className="input" value={s.default_grace_minutes} onChange={num("default_grace_minutes")} />
         </div>
-        <label className="flex items-center gap-2 text-sm">
-          <input type="checkbox" className="h-4 w-4" checked={s.require_approval} onChange={(e) => setS({ ...s, require_approval: e.target.checked })} />
+        <label className="flex min-h-11 items-center gap-3 text-sm">
+          <input type="checkbox" className="size-5 shrink-0 accent-brand-600" checked={s.require_approval} onChange={(e) => setS({ ...s, require_approval: e.target.checked })} />
           New student accounts need approval before they can sign
         </label>
-        <label className="flex items-center gap-2 text-sm">
-          <input type="checkbox" className="h-4 w-4" checked={s.require_staff_mfa} onChange={(e) => setS({ ...s, require_staff_mfa: e.target.checked })} />
+        <label className="flex min-h-11 items-center gap-3 text-sm">
+          <input type="checkbox" className="size-5 shrink-0 accent-brand-600" checked={s.require_staff_mfa} onChange={(e) => setS({ ...s, require_staff_mfa: e.target.checked })} />
           Staff must use two-step sign-in (recommended)
         </label>
       </fieldset>

@@ -46,11 +46,11 @@ export function BackupReminder({ refreshKey = 0 }: { refreshKey?: number }) {
   const today = todayLocal();
   const label = (d: string) => (d === today ? "today" : new Intl.DateTimeFormat("en-ZA", { weekday: "long", day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(`${d}T00:00:00Z`)));
   return (
-    <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900" role="status">
-      <span>
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900" role="status">
+      <span className="min-w-0 flex-1">
         <strong>Backup reminder:</strong> the daily register for {missing.map(label).join(" and ")} {missing.length > 1 ? "haven't" : "hasn't"} been downloaded yet.
       </span>
-      <Link href="/staff/history" className="font-medium underline">Open Daily backup</Link>
+      <Link href="/staff/history" className="inline-flex min-h-10 items-center rounded-lg bg-amber-700 px-4 font-semibold text-white hover:bg-amber-800">Open Daily backup</Link>
     </div>
   );
 }

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { FREE_PLAN, formatBytes, type StorageUsage, usageLevel } from "@/lib/storage";
 import { createClient } from "@/lib/supabase/client";
+import { LoadingBlock } from "@/components/Loading";
 
 function Meter({ label, used, limit, detail }: { label: string; used: number; limit: number; detail?: string }) {
   const { percent, warn } = usageLevel(used, limit);
@@ -45,7 +46,7 @@ export function StorageMeter() {
   }, []);
 
   if (error) return <p className="alert-error max-w-2xl">Storage use could not be loaded: {error}</p>;
-  if (!usage) return <p className="text-sm text-slate-600">Loading storage use...</p>;
+  if (!usage) return <LoadingBlock rows={1} label="Loading storage use..." />;
 
   const files = Number(usage.signature_files);
   const sigBytes = Number(usage.signature_bytes);

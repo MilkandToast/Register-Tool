@@ -50,7 +50,7 @@ export default async function InternPage() {
   }
 
   return (
-    <AppShell viewer={viewer}>
+    <AppShell viewer={viewer} current="/intern">
       <div className="mb-4">
         <h1 className="text-2xl font-semibold tracking-tight">Hello{profile.first_name ? `, ${profile.first_name}` : ""}</h1>
         <p className="text-sm text-slate-600">

@@ -19,7 +19,7 @@ export default async function StaffPage() {
   const sorted = [...((classes ?? []) as ClassRow[])].sort((a, b) => Number(own.has(b.id)) - Number(own.has(a.id)));
 
   return (
-    <AppShell viewer={viewer} wide>
+    <AppShell viewer={viewer} current="/staff" wide>
       <StaffDashboard classes={sorted} manageable={manageable} />
     </AppShell>
   );

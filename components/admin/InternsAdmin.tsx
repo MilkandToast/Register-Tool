@@ -10,6 +10,8 @@ import { formatDate, formatDateTime, todayLocal } from "@/lib/format";
 import { isValidMentorName, recentDays } from "@/lib/intern";
 import { createClient } from "@/lib/supabase/client";
 import type { AccountStatus, Profile, Programme, Region } from "@/lib/types";
+import { toast } from "sonner";
+import { LoadingBlock } from "@/components/Loading";
 
 type Intern = Profile;
 
@@ -36,7 +38,6 @@ export function InternsAdmin({ isSuper }: { isSuper: boolean }) {
   const [expanded, setExpanded] = useState<{ id: string; panel: "edit" | "history" } | null>(null);
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
   const [failures, setFailures] = useState<string[]>([]);
   const [showImport, setShowImport] = useState(false);
   // emails on the roster (active), and how many people it lists
@@ -63,10 +64,9 @@ export function InternsAdmin({ isSuper }: { isSuper: boolean }) {
 
   async function run(fn: () => PromiseLike<{ error: { message: string } | null }>, ok: string) {
     setError("");
-    setNotice("");
     const { error } = await fn();
     if (error) setError(error.message);
-    else setNotice(ok);
+    else toast.success(ok);
     await load();
   }
 
@@ -92,10 +92,9 @@ export function InternsAdmin({ isSuper }: { isSuper: boolean }) {
   async function setProgrammeFor(ids: string[]) {
     const target = bulkProgramme === "none" ? null : bulkProgramme;
     setError("");
-    setNotice("");
     const { data, error } = await supabase.rpc("set_intern_programme", { p_user_ids: ids, p_programme_id: target, p_reason: "Set programme (bulk)" });
     if (error) return setError(error.message);
-    setNotice(target ? `${data ?? ids.length} interns put in ${programmeName(target)}.` : `${data ?? ids.length} interns taken out of their programme.`);
+    toast.success(target ? `${data ?? ids.length} interns put in ${programmeName(target)}.` : `${data ?? ids.length} interns taken out of their programme.`);
     setSelected(new Set());
     setBulkProgramme("");
     await load();
@@ -158,7 +157,7 @@ export function InternsAdmin({ isSuper }: { isSuper: boolean }) {
           onDone={async (text) => {
             setShowImport(false);
             setError("");
-            setNotice(text);
+            toast.success(text);
             await load();
           }}
         />
@@ -172,7 +171,7 @@ export function InternsAdmin({ isSuper }: { isSuper: boolean }) {
           isSuper={isSuper}
           onChanged={async (text) => {
             setError("");
-            setNotice(text);
+            toast.success(text);
             await load();
           }}
         />
@@ -184,7 +183,6 @@ export function InternsAdmin({ isSuper }: { isSuper: boolean }) {
         </button>
       )}
       {error && <p className="alert-error">{error}</p>}
-      {notice && <p className="alert-success">{notice}</p>}
       {failures.length > 0 && (
         <div className="alert-error">
           <ul className="list-disc pl-5">{failures.map((f) => <li key={f}>{f}</li>)}</ul>
@@ -211,7 +209,7 @@ export function InternsAdmin({ isSuper }: { isSuper: boolean }) {
           onClear={() => setSelected(new Set())}
           onDone={async (text, failed) => {
             setError("");
-            setNotice(text);
+            toast.success(text);
             setFailures(failed);
             setSelected(new Set());
             await load();
@@ -287,7 +285,7 @@ export function InternsAdmin({ isSuper }: { isSuper: boolean }) {
                           regions={regions}
                           onSaved={async (text) => {
                             setExpanded(null);
-                            setNotice(text);
+                            toast.success(text);
                             await load();
                           }}
                           onStatus={(s, reason) =>
@@ -411,7 +409,7 @@ function InternHistory({ intern }: { intern: Intern }) {
       .limit(100)
       .then(({ data }) => setSigned((data ?? []).map((d) => d.day as string)));
   }, [intern.id]);
-  if (!signed) return <p className="p-2 text-sm text-slate-600">Loading...</p>;
+  if (!signed) return <LoadingBlock rows={2} />;
   const joined = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Johannesburg" }).format(new Date(intern.created_at));
   const days = recentDays(today, joined, signed, 30);
   if (days.length === 0) return <p className="p-2 text-sm text-slate-600">No days recorded yet.</p>;

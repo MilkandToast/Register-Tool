@@ -11,6 +11,7 @@ import { loadInternRegister } from "@/lib/intern-data";
 import { loadRoster, type RosterRow } from "@/lib/staff-data";
 import { createClient } from "@/lib/supabase/client";
 import type { ClassRow, Region, Session } from "@/lib/types";
+import { toast } from "sonner";
 
 function daysAgo(n: number): string {
   const d = new Date();
@@ -50,7 +51,6 @@ export function HistoryBrowser({
   const [names, setNames] = useState<Record<string, string>>({});
   const [error, setError] = useState("");
   const [busy, setBusy] = useState("");
-  const [notice, setNotice] = useState("");
   const [showDeleted, setShowDeleted] = useState(false);
   const [day, setDay] = useState(todayLocal());
   const [group, setGroup] = useState<BackupGroup>("all");
@@ -175,7 +175,6 @@ export function HistoryBrowser({
   async function exportDay(kind: "pdf" | "xlsx") {
     setBusy(`day-${kind}`);
     setError("");
-    setNotice("");
     const [type, id] = group.split(":");
     const cls = type === "class" ? classById.get(id) : undefined;
     const region = type === "region" ? regions.find((r) => r.id === id) : undefined;
@@ -210,7 +209,7 @@ export function HistoryBrowser({
     if (error) return error.message;
     setSelected(null);
     setRows([]);
-    setNotice(`The ${classById.get(s.class_id)?.name ?? ""} register for ${formatDate(s.session_date)} was deleted. You can restore it from Deleted items.`);
+    toast.success(`The ${classById.get(s.class_id)?.name ?? ""} register for ${formatDate(s.session_date)} was deleted. You can restore it from Deleted items.`);
     await loadSessions();
     return null;
   }
@@ -296,7 +295,6 @@ export function HistoryBrowser({
       </div>
 
       {error && <p className="alert-error">{error}</p>}
-      {notice && <p className="alert-success">{notice}</p>}
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[22rem_1fr]">
         <div className="card max-h-[70vh] overflow-y-auto p-0">
@@ -339,6 +337,7 @@ export function HistoryBrowser({
                     <ConfirmDelete
                       key={selected.id}
                       buttonLabel="Delete register"
+                      title="Delete this register?"
                       warning={
                         <p>
                           Delete this whole register and its {rows.length} {rows.length === 1 ? "record" : "records"}? It disappears from history, exports and
@@ -359,7 +358,7 @@ export function HistoryBrowser({
                 canCorrect={manageable.includes(selected.class_id)}
                 canDelete={isSuper && selected.status === "closed"}
                 onChanged={(msg) => {
-                  if (msg) setNotice(msg);
+                  if (msg) toast.success(msg);
                   openSession(selected);
                   loadSessions();
                 }}

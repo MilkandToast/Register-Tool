@@ -9,6 +9,8 @@ import { buildStudentListXlsx, downloadBytes } from "@/lib/exports";
 import { formatDate, formatDateTime, formatTime, isValidCellphone, normaliseCellphone, todayLocal } from "@/lib/format";
 import { createClient } from "@/lib/supabase/client";
 import type { AppRole, ClassRow, Profile } from "@/lib/types";
+import { toast } from "sonner";
+import { LoadingBlock } from "@/components/Loading";
 
 interface Person extends Profile {
   roles: AppRole[];
@@ -40,7 +42,6 @@ export function PeopleAdmin({
   const [search, setSearch] = useState("");
   const [expanded, setExpanded] = useState<{ id: string; panel: "edit" | "history" } | null>(null);
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
   const [addEmail, setAddEmail] = useState("");
   const [addRole, setAddRole] = useState<AppRole>("facilitator");
   const [confirmDeactivate, setConfirmDeactivate] = useState<string | null>(null);
@@ -72,10 +73,9 @@ export function PeopleAdmin({
 
   async function run(fn: () => PromiseLike<{ error: { message: string } | null }>, ok: string) {
     setError("");
-    setNotice("");
     const { error } = await fn();
     if (error) setError(error.message);
-    else setNotice(ok);
+    else toast.success(ok);
     await load();
   }
 
@@ -192,7 +192,6 @@ export function PeopleAdmin({
         </button>
       )}
       {error && <p className="alert-error">{error}</p>}
-      {notice && <p className="alert-success">{notice}</p>}
       {failures.length > 0 && (
         <div className="alert-error">
           <ul className="list-disc pl-5">{failures.map((f) => <li key={f}>{f}</li>)}</ul>
@@ -206,7 +205,7 @@ export function PeopleAdmin({
           onClear={() => setSelected(new Set())}
           onDone={async (text, failed) => {
             setError("");
-            setNotice(text);
+            toast.success(text);
             setFailures(failed);
             setSelected(new Set());
             await load();
@@ -300,7 +299,7 @@ export function PeopleAdmin({
                             person={p}
                             onSaved={async (text) => {
                               setExpanded(null);
-                              setNotice(text);
+                              toast.success(text);
                               await load();
                             }}
                             onStatus={(status, reason) =>
@@ -475,7 +474,7 @@ function StudentHistory({ studentId, classes }: { studentId: string; classes: Cl
       .limit(100)
       .then(({ data }) => setRows((data ?? []) as unknown as NonNullable<typeof rows>));
   }, [studentId]);
-  if (!rows) return <p className="p-2 text-sm text-slate-600">Loading...</p>;
+  if (!rows) return <LoadingBlock rows={2} />;
   if (rows.length === 0) return <p className="p-2 text-sm text-slate-600">No attendance recorded yet.</p>;
   const signed = rows.filter((r) => r.status === "signed").length;
   return (

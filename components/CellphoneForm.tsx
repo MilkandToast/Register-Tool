@@ -3,23 +3,25 @@
 import { useState } from "react";
 import { isValidCellphone, normaliseCellphone } from "@/lib/format";
 import { createClient } from "@/lib/supabase/client";
+import { toast } from "sonner";
 
 export function CellphoneForm({ userId, initial }: { userId: string; initial: string }) {
   const [value, setValue] = useState(initial);
-  const [msg, setMsg] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
+  const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
     const cell = normaliseCellphone(value);
-    if (!isValidCellphone(cell)) return setMsg({ kind: "error", text: "Enter a valid cellphone number." });
+    if (!isValidCellphone(cell)) return setError("Enter a valid cellphone number.");
+    setError("");
     setBusy(true);
-    const { error } = await createClient().from("profiles").update({ cellphone: cell }).eq("id", userId);
+    const { error: saveError } = await createClient().from("profiles").update({ cellphone: cell }).eq("id", userId);
     setBusy(false);
-    if (error) setMsg({ kind: "error", text: error.message });
+    if (saveError) setError(saveError.message);
     else {
       setValue(cell);
-      setMsg({ kind: "ok", text: "Cellphone number saved." });
+      toast.success("Cellphone number saved.");
     }
   }
 
@@ -30,7 +32,7 @@ export function CellphoneForm({ userId, initial }: { userId: string; initial: st
         <input id="cell" type="tel" className="input" value={value} onChange={(e) => setValue(e.target.value)} />
         <button className="btn-primary" disabled={busy}>Save</button>
       </div>
-      {msg && <p className={msg.kind === "ok" ? "alert-success" : "alert-error"}>{msg.text}</p>}
+      {error && <p className="alert-error">{error}</p>}
     </form>
   );
 }

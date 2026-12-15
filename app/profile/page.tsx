@@ -1,4 +1,5 @@
 import { AppShell } from "@/components/AppShell";
+import { Toaster } from "@/components/ui/sonner";
 import { CellphoneForm } from "@/components/CellphoneForm";
 import { InternDetailsForm } from "@/components/InternDetailsForm";
 import { getViewer } from "@/lib/session";
@@ -8,7 +9,8 @@ export default async function ProfilePage() {
   const p = viewer.profile;
   const intern = p?.participant_type === "intern";
   return (
-    <AppShell viewer={viewer}>
+    <AppShell viewer={viewer} current="/profile">
+      <Toaster />
       <h1 className="mb-4 text-2xl font-semibold tracking-tight">My profile</h1>
       <div className="card space-y-4">
         <dl className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">

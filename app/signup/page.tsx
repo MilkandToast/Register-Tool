@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { AuthCard } from "@/components/AppShell";
+import { AuthCard } from "@/components/AuthCard";
 import { isValidCellphone, normaliseCellphone } from "@/lib/format";
 import { INTERN_EMAIL_DOMAINS, MAN_NUMBER_LENGTH, cleanManNumber, isInternEmail, isValidManNumber, isValidMentorName, wrongEmailDomain } from "@/lib/intern";
 import { PRIVACY_VERSION } from "@/lib/privacy";

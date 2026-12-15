@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { AuthCard } from "@/components/AppShell";
+import { AuthCard } from "@/components/AuthCard";
 import { PrivacyPolicy } from "@/components/PrivacyPolicy";
 
 export default function PrivacyPage() {

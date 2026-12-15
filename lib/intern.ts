@@ -168,3 +168,19 @@ export function buildInternRegister(day: string, interns: InternForDay[], signed
     .sort((a, b) => a[1].order - b[1].order || a[0].localeCompare(b[0]))
     .map(([region, g]) => ({ region, rows: g.rows.sort(byName) }));
 }
+
+// The sign page belongs to one day. If it was opened before midnight and the
+// button is pressed after it, the signature would be saved under yesterday.
+export function newDayMessage(pageDay: string, today: string): string | null {
+  if (pageDay === today) return null;
+  return "The date changed while this page was open, so it has been updated for today. Please press the button again to mark yourself present.";
+}
+
+// Turns the server's "upload not found" (usually a wrong date on the device)
+// into something an intern can act on.
+export function signErrorMessage(message: string): string {
+  if (/signature upload not found/i.test(message)) {
+    return "Your signature didn't reach us for today's date. Refresh the page and sign again. If it keeps happening, check that the date and time on your device are correct.";
+  }
+  return message;
+}

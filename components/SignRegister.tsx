@@ -7,13 +7,16 @@ import { signErrorMessage } from "@/lib/intern";
 import { getPosition } from "@/lib/location";
 import { createClient } from "@/lib/supabase/client";
 import type { Session, SignResult } from "@/lib/types";
+import { SignatureField } from "./SignatureField";
+import { StatusCard } from "./StatusCard";
 import { useSignaturePad } from "./useSignaturePad";
 
 type Step = "ready" | "locating" | "uploading" | "signing" | "done";
 
-export function SignRegister({ session, className, userId }: { session: Session; className: string; userId: string }) {
+// The sign form under the "Register open" card: code, declaration, signature.
+export function SignRegister({ session, userId }: { session: Session; userId: string }) {
   const router = useRouter();
-  const { canvasRef, hasInk, clear, isEmpty, toBlob } = useSignaturePad();
+  const { canvasRef, hasInk, clear, undo, isEmpty, toBlob } = useSignaturePad();
   const [agreed, setAgreed] = useState(false);
   const [code, setCode] = useState("");
   const [step, setStep] = useState<Step>("ready");
@@ -75,24 +78,16 @@ export function SignRegister({ session, className, userId }: { session: Session;
 
   if (step === "done" && result) {
     return (
-      <div className="card text-center">
-        <div className="mx-auto mb-2 flex h-12 w-12 items-center justify-center rounded-full bg-emerald-100 text-2xl text-emerald-700">✓</div>
-        <p className="text-lg font-semibold">Attendance recorded</p>
-        <p className="mt-1 text-sm text-slate-600">{result.class} · {formatDate(result.session_date)}</p>
-        <p className="mt-3 text-3xl font-semibold tabular-nums">{formatTime(result.signed_at)}</p>
-        <p className="text-xs text-slate-500">Recorded by the server, South African time{result.is_late ? " · marked late" : ""}</p>
-      </div>
+      <StatusCard tone="green" kicker="Signed" title="You're in for today">
+        {result.class} · {formatDate(result.session_date)} · signed at <span className="font-semibold tabular-nums text-slate-900">{formatTime(result.signed_at)}</span>
+        {result.is_late ? " · marked late" : ""}
+      </StatusCard>
     );
   }
 
   const busy = step !== "ready";
   return (
-    <div className="card space-y-4">
-      <div>
-        <p className="text-sm font-semibold uppercase tracking-wide text-emerald-700">Register open</p>
-        <p className="text-lg font-semibold">{className} · {formatDate(session.session_date)}{session.label ? ` · ${session.label}` : ""}</p>
-      </div>
-
+    <div className="card space-y-5">
       <div>
         <label className="label" htmlFor="class-code">Classroom code</label>
         <input
@@ -110,31 +105,22 @@ export function SignRegister({ session, className, userId }: { session: Session;
       </div>
 
       <label className="flex items-start gap-3 rounded-lg bg-slate-50 p-3 text-sm">
-        <input type="checkbox" className="mt-1 h-5 w-5" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} disabled={busy} />
+        <input type="checkbox" className="mt-0.5 size-5 shrink-0 accent-brand-600" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} disabled={busy} />
         <span>I confirm that I am present at the TCM office for this class and that I am signing for myself.</span>
       </label>
 
-      <div>
-        <div className="mb-1 flex items-center justify-between">
-          <span className="label mb-0">Your signature</span>
-          <button type="button" onClick={clear} className="text-sm text-brand-600 hover:underline" disabled={busy}>Clear</button>
-        </div>
-        <canvas
-          ref={canvasRef}
-          className="h-48 w-full touch-none rounded-lg border-2 border-dashed border-slate-300 bg-white"
-          aria-label="Signature pad. Sign with your finger, a stylus or the mouse."
-        />
-      </div>
-
-      <p className="text-xs text-slate-500">
-        When you submit, your device may ask to share its location once. It is only used to check that you are at the office.
-      </p>
+      <SignatureField canvasRef={canvasRef} hasInk={hasInk} undo={undo} clear={clear} disabled={busy} />
 
       {error && <p className="alert-error" role="alert">{error}</p>}
 
-      <button className="btn-primary w-full text-base" onClick={submit} disabled={busy || !hasInk || !agreed || code.length !== 4}>
-        {step === "locating" ? "Checking your location..." : step === "uploading" ? "Saving signature..." : step === "signing" ? "Signing..." : "Sign register"}
-      </button>
+      <div>
+        <button className="btn-primary min-h-12 w-full text-base" onClick={submit} disabled={busy || !hasInk || !agreed || code.length !== 4}>
+          {step === "locating" ? "Checking your location..." : step === "uploading" ? "Saving signature..." : step === "signing" ? "Signing..." : "Sign register"}
+        </button>
+        <p className="mt-2 text-center text-xs text-slate-500">
+          Your device may ask to share its location once. It is only used to check that you are at the office.
+        </p>
+      </div>
     </div>
   );
 }

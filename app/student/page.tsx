@@ -1,25 +1,34 @@
-import { AppShell } from "@/components/AppShell";
-import { SignRegister } from "@/components/SignRegister";
-import { SessionWatcher } from "@/components/SessionWatcher";
-import { StatusPill } from "@/components/StatusPill";
 import { redirect } from "next/navigation";
+import { AppShell } from "@/components/AppShell";
+import { SessionWatcher } from "@/components/SessionWatcher";
+import { SignRegister } from "@/components/SignRegister";
+import { StatusCard } from "@/components/StatusCard";
+import { StatusPill } from "@/components/StatusPill";
+import { WeekStrip } from "@/components/WeekStrip";
 import { formatDate, formatTime, todayLocal } from "@/lib/format";
+import { loadLearnerEntries } from "@/lib/learner-data";
 import { getViewer } from "@/lib/session";
 import { createClient } from "@/lib/supabase/server";
-import type { ClassRow, Entry, Session } from "@/lib/types";
+import type { ClassRow, Session } from "@/lib/types";
+import { learnerWeek } from "@/lib/week";
 
 export default async function StudentPage() {
   const viewer = await getViewer();
   const profile = viewer.profile;
   if (profile?.participant_type === "intern") redirect("/intern");
   const supabase = await createClient();
+  const today = todayLocal();
 
-  const { data: membership } = await supabase
-    .from("class_memberships")
-    .select("class_id, classes(id, code, name)")
-    .eq("student_id", viewer.userId)
-    .is("valid_to", null)
-    .maybeSingle();
+  const [{ data: membership }, entries] = await Promise.all([
+    supabase
+      .from("class_memberships")
+      .select("class_id, classes(id, code, name)")
+      .eq("student_id", viewer.userId)
+      .is("valid_to", null)
+      .maybeSingle(),
+    // this week's registers only need the last few entries
+    loadLearnerEntries(supabase, viewer.userId, 10),
+  ]);
   const cls = (membership?.classes ?? null) as unknown as ClassRow | null;
 
   let openSession: Session | null = null;
@@ -32,66 +41,65 @@ export default async function StudentPage() {
       .maybeSingle();
     // a register left open from an earlier day cannot be signed
     const s = (data as Session | null) ?? null;
-    openSession = s && s.session_date === todayLocal() ? s : null;
+    openSession = s && s.session_date === today ? s : null;
   }
-
-  const { data: entriesData } = await supabase
-    .from("attendance_entries")
-    .select("*, attendance_sessions(session_date, label)")
-    .eq("student_id", viewer.userId)
-    .order("created_at", { ascending: false })
-    .limit(30);
-  const entries = (entriesData ?? []) as (Entry & { attendance_sessions: { session_date: string; label: string | null } })[];
-  const signedThisSession = openSession ? entries.find((e) => e.session_id === openSession!.id) : undefined;
+  const mine = openSession ? entries.find((e) => e.session_id === openSession!.id) : undefined;
 
   let body: React.ReactNode;
   if (!profile) {
-    body = <p className="alert-error">Your profile could not be loaded. Please log out and in again.</p>;
+    body = <StatusCard tone="red" kicker="Problem" title="Your profile could not be loaded">Please log out and in again.</StatusCard>;
   } else if (profile.status === "pending") {
     body = (
-      <div className="alert-info">
-        <p className="font-semibold">Waiting for approval</p>
-        <p>An administrator needs to approve your account and assign your class before you can sign.</p>
-      </div>
+      <StatusCard tone="amber" kicker="Waiting for approval" title="Your account isn't approved yet">
+        An administrator needs to approve your account and assign your class before you can sign.
+      </StatusCard>
     );
   } else if (profile.status === "deactivated") {
-    body = <p className="alert-error">This account has been deactivated. Please speak to your facilitator.</p>;
+    body = <StatusCard tone="red" kicker="Deactivated" title="This account has been deactivated">Please speak to your facilitator.</StatusCard>;
   } else if (!cls) {
     body = (
-      <div className="alert-info">
-        <p className="font-semibold">No class yet</p>
-        <p>An administrator still needs to assign you to System Support or Technical Support.</p>
-      </div>
+      <StatusCard tone="amber" kicker="No class yet" title="You haven't been put in a class">
+        An administrator still needs to assign you to System Support or Technical Support.
+      </StatusCard>
     );
   } else if (!openSession) {
     body = (
-      <div className="card text-center">
-        <p className="text-lg font-semibold">The register is closed</p>
-        <p className="mt-1 text-sm text-slate-600">Attendance is not available right now. This page updates by itself when your facilitator opens the register.</p>
-      </div>
+      <StatusCard tone="grey" kicker="Register closed" title={`${cls.name} · ${formatDate(today)}`}>
+        Attendance is not available right now. This page updates by itself when your facilitator opens the register.
+      </StatusCard>
     );
-  } else if (signedThisSession && signedThisSession.status === "signed") {
+  } else if (mine?.status === "signed") {
     body = (
-      <div className="card text-center">
-        <div className="mx-auto mb-2 flex h-12 w-12 items-center justify-center rounded-full bg-emerald-100 text-2xl text-emerald-700">✓</div>
-        <p className="text-lg font-semibold">You have signed today&apos;s register</p>
-        <p className="mt-1 text-sm text-slate-600">{cls.name} · {formatDate(openSession.session_date)}</p>
-        <p className="mt-3 text-3xl font-semibold tabular-nums">{formatTime(signedThisSession.signed_at)}</p>
-        <p className="text-xs text-slate-500">Recorded by the server, South African time</p>
-      </div>
+      <StatusCard tone="green" kicker="Signed" title="You're in for today">
+        {cls.name} · {formatDate(openSession.session_date)} · signed at{" "}
+        <span className="font-semibold tabular-nums text-slate-900">{formatTime(mine.signed_at)}</span>
+        {mine.is_late ? " · marked late" : ""}
+      </StatusCard>
     );
-  } else if (signedThisSession) {
+  } else if (mine) {
     body = (
-      <div className="card text-center">
-        <p className="text-lg font-semibold">Your attendance for today is recorded</p>
-        <p className="mt-1 text-sm text-slate-600">{cls.name} · {formatDate(openSession.session_date)}</p>
-        <div className="mt-3"><StatusPill status={signedThisSession.status} late={signedThisSession.is_late} /></div>
-        <p className="mt-2 text-xs text-slate-500">Your facilitator updated this entry. Speak to them if it is wrong.</p>
-      </div>
+      <StatusCard tone="blue" kicker="Recorded" title="Your attendance for today is recorded">
+        <span className="mr-2 align-middle"><StatusPill status={mine.status} late={mine.is_late} /></span>
+        Your facilitator updated this entry. Speak to them if it is wrong.
+      </StatusCard>
     );
   } else {
-    body = <SignRegister session={openSession} className={cls.name} userId={viewer.userId} />;
+    body = (
+      <div className="space-y-3">
+        <StatusCard
+          tone="open"
+          kicker="Register open"
+          title={`${cls.name} · ${formatDate(openSession.session_date)}${openSession.label ? ` · ${openSession.label}` : ""}`}
+        />
+        <SignRegister session={openSession} userId={viewer.userId} />
+      </div>
+    );
   }
+
+  const week = learnerWeek(
+    today,
+    entries.map((e) => ({ day: e.attendance_sessions?.session_date, status: e.status, late: e.is_late })),
+  );
 
   return (
     <AppShell viewer={viewer} current="/student">
@@ -100,29 +108,10 @@ export default async function StudentPage() {
         <h1 className="text-2xl font-semibold tracking-tight">Hello{profile?.first_name ? `, ${profile.first_name}` : ""}</h1>
         {cls && <p className="text-sm text-slate-600">{cls.name}</p>}
       </div>
-      {body}
-
-      {entries.length > 0 && (
-        <section className="mt-8">
-          <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-slate-500">My attendance</h2>
-          <div className="card overflow-x-auto p-0">
-            <table className="table">
-              <thead>
-                <tr><th>Date</th><th>Status</th><th>Signed at</th></tr>
-              </thead>
-              <tbody>
-                {entries.map((e) => (
-                  <tr key={e.id}>
-                    <td>{formatDate(e.attendance_sessions?.session_date)}{e.attendance_sessions?.label ? ` · ${e.attendance_sessions.label}` : ""}</td>
-                    <td><StatusPill status={e.status} late={e.is_late} /></td>
-                    <td className="tabular-nums">{formatTime(e.signed_at)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </section>
-      )}
+      <div className="space-y-6">
+        {body}
+        {profile?.status === "active" && cls && <WeekStrip days={week} today={today} />}
+      </div>
     </AppShell>
   );
 }

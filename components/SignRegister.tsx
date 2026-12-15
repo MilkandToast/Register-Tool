@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { formatDate, formatTime } from "@/lib/format";
+import { signErrorMessage } from "@/lib/intern";
 import { getPosition } from "@/lib/location";
 import { createClient } from "@/lib/supabase/client";
 import type { Session, SignResult } from "@/lib/types";
@@ -58,7 +59,7 @@ export function SignRegister({ session, className, userId }: { session: Session;
     });
     if (rpcError) {
       setStep("ready");
-      return setError(rpcError.message);
+      return setError(signErrorMessage(rpcError.message));
     }
     const res = data as SignResult;
     if (!res.ok) {

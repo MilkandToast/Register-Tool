@@ -2,8 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { formatDate } from "@/lib/format";
-import { internSignaturePath } from "@/lib/intern";
+import { formatDate, todayLocal } from "@/lib/format";
+import { internSignaturePath, newDayMessage, signErrorMessage } from "@/lib/intern";
 import { createClient } from "@/lib/supabase/client";
 import { useSignaturePad } from "./useSignaturePad";
 
@@ -24,11 +24,20 @@ export function InternSignIn({ userId, day }: { userId: string; day: string }) {
   const [agreed, setAgreed] = useState(false);
   const [step, setStep] = useState<Step>("ready");
   const [error, setError] = useState("");
+  // the day we already refreshed for, so a device with a wrong clock isn't stuck
+  const [refreshedFor, setRefreshedFor] = useState<string | null>(null);
 
   async function submit() {
     setError("");
     if (isEmpty()) return setError("Please sign in the box first.");
     if (!agreed) return setError("Please confirm the declaration.");
+    const changed = newDayMessage(day, todayLocal());
+    if (changed && refreshedFor !== day) {
+      setRefreshedFor(day);
+      // reload the page for the new day; the signature stays in the box
+      router.refresh();
+      return setError(changed);
+    }
     setStep("saving");
 
     let blob: Blob;
@@ -52,7 +61,7 @@ export function InternSignIn({ userId, day }: { userId: string; day: string }) {
     const { data, error: rpcError } = await supabase.rpc("sign_intern_day");
     if (rpcError) {
       setStep("ready");
-      return setError(rpcError.message);
+      return setError(signErrorMessage(rpcError.message));
     }
     const res = data as InternSignResult;
     if (!res.ok && res.code !== "already_signed") {

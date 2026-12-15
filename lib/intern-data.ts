@@ -58,6 +58,7 @@ export async function loadInternRegister(
     internId: d.intern_id,
     signedAt: d.signed_at,
     signaturePath: d.signature_path,
+    correctionReason: d.source === "admin" ? d.correction_reason : null,
     firstName: d.first_name_snapshot,
     surname: d.surname_snapshot,
     employeeNumber: d.employee_number_snapshot,

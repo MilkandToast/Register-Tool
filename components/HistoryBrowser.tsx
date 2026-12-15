@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { BackupReminder } from "@/components/admin/BackupReminder";
 import { ConfirmDelete } from "@/components/ConfirmDelete";
 import { DeletedItems } from "@/components/DeletedItems";
 import { RosterTable } from "@/components/RosterTable";
@@ -39,6 +40,7 @@ export function HistoryBrowser({
 }) {
   const supabase = useMemo(() => createClient(), []);
   const [classId, setClassId] = useState<string>("all");
+  const [backupLogged, setBackupLogged] = useState(0);
   const [from, setFrom] = useState(daysAgo(30));
   const [to, setTo] = useState(todayLocal());
   const [search, setSearch] = useState("");
@@ -142,17 +144,20 @@ export function HistoryBrowser({
   }
 
   // Builds and downloads one file. busyKey marks the button that started it.
-  async function exportFile(kind: "pdf" | "xlsx", list: Session[], name: string, busyKey: string = kind, interns: InternExportSection[] = []) {
+  async function exportFile(kind: "pdf" | "xlsx", list: Session[], name: string, busyKey: string = kind, interns: InternExportSection[] = []): Promise<boolean> {
     setBusy(busyKey);
     setError("");
+    let ok = false;
     try {
       const data = await toExport(list, kind === "pdf");
       if (kind === "pdf") downloadBytes(await buildRegisterPdf(data, interns), `${name}.pdf`, "application/pdf");
       else downloadBytes(await buildRegisterXlsx(data, interns), `${name}.xlsx`, XLSX_TYPE);
+      ok = true;
     } catch (e) {
       setError((e as Error).message);
     }
     setBusy("");
+    return ok;
   }
 
   function exportPdf(list: Session[]) {
@@ -190,7 +195,10 @@ export function HistoryBrowser({
         return setError(label ? `There is no ${label} register on ${formatDate(day)}.` : `There are no registers on ${formatDate(day)}.`);
       }
       const name = label ? `register-${slug(region ? region.name : cls!.name)}-${day}` : `registers-${day}`;
-      await exportFile(kind, (data ?? []) as Session[], name, `day-${kind}`, interns);
+      if (!(await exportFile(kind, (data ?? []) as Session[], name, `day-${kind}`, interns))) return;
+      // logged so Admin can remind the super admin about a missed backup
+      await supabase.rpc("record_backup_download", { p_day: day, p_group: group, p_kind: kind });
+      setBackupLogged((n) => n + 1);
     } catch (e) {
       setBusy("");
       setError((e as Error).message);
@@ -214,6 +222,7 @@ export function HistoryBrowser({
 
   return (
     <div className="space-y-4">
+      {isSuper && <BackupReminder refreshKey={backupLogged} />}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold tracking-tight">Attendance history</h1>
         {isSuper && (
